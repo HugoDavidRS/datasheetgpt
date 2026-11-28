@@ -1,0 +1,5 @@
+# DatasheetGPT
+
+RAG con citas sobre hojas de datos de componentes electrónicos: preguntas en lenguaje natural, respuestas con `[archivo p. N]`.
+
+Proyecto en construcción; cada bloque llega en su propio pull request.
