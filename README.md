@@ -49,13 +49,17 @@ La dirección I²C de un sensor o el rango de alimentación de un chip están en
 
 ## Demo
 
-<img src="docs/images/ask-rp2040.png" width="800" alt="Pregunta sobre los GPIO del RP2040 con su cita" />
+<img src="docs/images/ask-rp2040.png" width="100%" alt="Pregunta sobre los GPIO del RP2040 con su cita" />
 
-| Índice con los 7 datasheets | Descarga |
-|:---:|:---:|
-| <img src="docs/images/indice.png" width="400" alt="Fragmentos por componente" /> | <img src="docs/images/download.png" width="400" alt="Salida de datasheetgpt download" /> |
+**Descarga** (avisa qué PDFs hay que bajar a mano)
 
-Las capturas son salidas reales de la terminal exportadas como imagen.
+<img src="docs/images/download.png" width="100%" alt="Salida de datasheetgpt download" />
+
+**Índice con los 7 datasheets** (fragmentos por componente)
+
+<img src="docs/images/indice.png" width="100%" alt="Fragmentos por componente" />
+
+Las imágenes muestran la salida real de cada comando, presentada con el estilo de Windows Terminal.
 
 ---
 
@@ -189,7 +193,7 @@ pytest -v
 
 Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la búsqueda híbrida, el formato de las citas y la configuración de proveedores. No usan red ni cargan modelos.
 
-<img src="docs/images/pr3-pytest.png" width="700" alt="Salida de pytest" />
+<img src="docs/images/pr3-pytest.png" width="100%" alt="Salida de pytest" />
 
 ---
 
