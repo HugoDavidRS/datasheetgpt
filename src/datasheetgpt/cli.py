@@ -1,10 +1,10 @@
-"""CLI: datasheetgpt download."""
+"""CLI: datasheetgpt download | ingest."""
 import argparse
 import json
 import sys
 import urllib.request
 
-from . import PDF_DIR, SOURCES
+from . import INDEX_DIR, PDF_DIR, SOURCES
 
 USER_AGENT = "DatasheetGPT/0.1 (datasheet downloader)"
 
@@ -37,12 +37,27 @@ def cmd_download(_args) -> int:
     return 1 if failed else 0
 
 
+def cmd_ingest(_args) -> int:
+    from .index import build
+    from .ingest import ingest_all
+
+    chunks = ingest_all(PDF_DIR, load_sources())
+    if not chunks:
+        print("No hay PDFs en data/pdfs/. Corre primero: datasheetgpt download")
+        return 1
+    print(f"Indexando {len(chunks)} fragmentos...")
+    build(chunks, INDEX_DIR)
+    print(f"Índice guardado en {INDEX_DIR}")
+    return 0
+
+
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # consola de Windows
     p = argparse.ArgumentParser(prog="datasheetgpt")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("download", help="descarga los PDFs de data/sources.json").set_defaults(fn=cmd_download)
+    sub.add_parser("ingest", help="extrae, trocea e indexa los PDFs").set_defaults(fn=cmd_ingest)
     args = p.parse_args(argv)
     return args.fn(args)
 
