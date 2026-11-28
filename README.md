@@ -1,7 +1,239 @@
+<div align="center">
+
 # DatasheetGPT
 
+**Pregúntale a las hojas de datos de tus componentes electrónicos y recibe la respuesta con archivo y página,
+sin recorrer PDFs de 600 páginas. Corre gratis en CPU, sin PyTorch y sin base de datos vectorial.**
+
 [![pruebas](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
+[![Embeddings](https://img.shields.io/badge/embeddings-locales%20(ONNX)-30D158)](#cómo-funciona)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1.0-FF9F0A)](CHANGELOG.md)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
-RAG con citas sobre hojas de datos de componentes electrónicos: preguntas en lenguaje natural, respuestas con `[archivo p. N]`.
+[Instalar](#instalación) · [Demo](#demo) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
 
-Proyecto en construcción; cada bloque llega en su propio pull request.
+</div>
+
+```
+descarga → extrae por página → indexa → busca → responde con cita
+```
+
+> Un dato de un datasheet solo sirve si puedes ir a la página y comprobarlo.
+
+---
+
+## Contenido
+
+- [El problema](#el-problema)
+- [Demo](#demo)
+- [En números](#en-números)
+- [Instalación](#instalación)
+- [Modos de respuesta](#modos-de-respuesta)
+- [Cómo funciona](#cómo-funciona)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Resultados](#resultados)
+- [Pruebas](#pruebas)
+- [Solución de problemas](#solución-de-problemas)
+- [Roadmap](#roadmap)
+- [English](#english)
+- [Licencia](#licencia)
+
+---
+
+## El problema
+
+La dirección I²C de un sensor o el rango de alimentación de un chip están en algún lugar de un PDF largo. Un chatbot general puede contestar de memoria e inventar el valor. DatasheetGPT busca primero en los documentos del fabricante y siempre muestra de qué archivo y página salió cada fragmento.
+
+---
+
+## Demo
+
+<img src="docs/images/ask-rp2040.png" width="800" alt="Pregunta sobre los GPIO del RP2040 con su cita" />
+
+| Índice con los 7 datasheets | Descarga |
+|:---:|:---:|
+| <img src="docs/images/indice.png" width="400" alt="Fragmentos por componente" /> | <img src="docs/images/download.png" width="400" alt="Salida de datasheetgpt download" /> |
+
+Las capturas son salidas reales de la terminal exportadas como imagen.
+
+---
+
+## En números
+
+| Elemento | Cantidad |
+|---|---|
+| Componentes en `data/sources.json` | 10 |
+| Datasheets indexados en esta versión | 7 |
+| Páginas con texto | 1,608 |
+| Fragmentos | 4,903 |
+| Tiempo de indexado en CPU (laptop) | 14 min, incluida la descarga del modelo |
+| Pruebas automáticas | 13, sin red |
+| Costo | $0 con `LLM_PROVIDER=none` u `ollama` |
+
+Componentes: ESP32-S3, RP2040, BME280, NEO-6M, SX1276, INA219 y ATmega328P. Con descarga manual: STM32F103, MPU-6050 y DS18B20.
+
+---
+
+## Instalación
+
+```powershell
+git clone https://github.com/HugoDavidRS/datasheetgpt.git
+cd datasheetgpt
+python -m venv .venv
+.venv\Scripts\activate            # macOS / Linux: source .venv/bin/activate
+pip install -e ".[dev]"
+copy .env.example .env            # macOS / Linux: cp .env.example .env
+
+datasheetgpt download             # baja los PDFs a data/pdfs/
+datasheetgpt ingest               # extrae, trocea e indexa en data/index/
+datasheetgpt ask "What is the operating voltage range of the INA219?"
+```
+
+Los datasheets y el modelo de embeddings están en inglés, así que las preguntas funcionan mejor en inglés.
+
+### Los 3 PDFs que se bajan a mano
+
+Estos sitios bloquean las descargas automáticas. Abre el enlace en el navegador, guarda el archivo en `data/pdfs/` con ese nombre y vuelve a correr `datasheetgpt ingest`.
+
+| Componente | Enlace oficial | Guardar como |
+|---|---|---|
+| STM32F103 | [st.com](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf) | `stm32f103c8.pdf` |
+| MPU-6050 | [product.tdk.com](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6000-datasheet1.pdf) | `mpu-6000-datasheet1.pdf` |
+| DS18B20 | [analog.com](https://www.analog.com/media/en/technical-documentation/data-sheets/DS18B20.pdf) | `DS18B20.pdf` |
+
+---
+
+## Modos de respuesta
+
+Se eligen con `LLM_PROVIDER` en `.env`. Todos usan el cliente `openai` con distinto `base_url`.
+
+| Valor | Qué hace | Necesita | Estado |
+|---|---|---|---|
+| `none` | Muestra los 5 fragmentos más relevantes con su cita | Nada | Probado |
+| `ollama` | Redacta la respuesta con un modelo local (`qwen2.5:3b`) | [Ollama](https://ollama.com) y `ollama pull qwen2.5:3b` | Sin probar con un modelo real |
+| `gemini` | Redacta la respuesta con Gemini | `GEMINI_API_KEY`; revisa los [límites y precios vigentes](https://ai.google.dev/gemini-api/docs/pricing) | Sin probar con un modelo real |
+
+---
+
+## Cómo funciona
+
+```mermaid
+flowchart LR
+    A[sources.json] -->|download| B[PDFs]
+    B -->|PyMuPDF, por página| C[Fragmentos de ~800 caracteres<br/>archivo · componente · página]
+    C --> D[Embeddings<br/>bge-small-en-v1.5 ONNX]
+    C --> E[Índice BM25]
+    Q[Pregunta] --> D
+    Q --> E
+    D -->|top 50| F[Reciprocal Rank Fusion]
+    E -->|top 50| F
+    F -->|top 5| G{LLM_PROVIDER}
+    G -->|none| H[Fragmentos citados]
+    G -->|ollama / gemini| I[Respuesta con citas]
+```
+
+- **Página intacta**: ningún fragmento cruza de una página a otra, así la cita siempre es exacta.
+- **Búsqueda híbrida**: BM25 encuentra tokens como `0x76` o `SDO`; los embeddings encuentran la misma idea con otras palabras.
+- **RRF**: combina los dos rankings por puesto, sin calibrar puntajes de escalas distintas.
+- **Prompt acotado**: se le pide al modelo responder solo con los fragmentos y decir "No lo encontré en el datasheet" si falta la respuesta.
+
+| Parte | Tecnología |
+|---|---|
+| Extracción | PyMuPDF |
+| Embeddings | fastembed, `BAAI/bge-small-en-v1.5` |
+| Palabras clave | rank-bm25 |
+| Vectores | NumPy |
+| LLM | cliente `openai` (Ollama o Gemini) |
+| Pruebas | pytest y GitHub Actions |
+
+---
+
+## Estructura del proyecto
+
+```
+datasheetgpt/
+├── data/sources.json          componentes y URL oficiales
+├── docs/                      primeras pruebas e imágenes
+├── src/datasheetgpt/
+│   ├── ingest.py              PDF → fragmentos con página
+│   ├── index.py               embeddings + BM25
+│   ├── search.py              búsqueda híbrida con RRF
+│   ├── answer.py              prompt y citas
+│   ├── llm.py                 none / ollama / gemini
+│   └── cli.py                 download, ingest, ask
+└── tests/
+```
+
+---
+
+## Resultados
+
+Con `LLM_PROVIDER=none` y 7 datasheets indexados, revisando a mano si el fragmento correcto aparece en el top 5:
+
+| Pregunta | Dato | Cita | Puesto |
+|---|---|---|:---:|
+| What is the I2C address of the BME280 when SDO is connected to GND? | `0x76` | `[bst-bme280-ds002.pdf p. 32]` | 4 |
+| What is the operating voltage range of the INA219? | 3 V a 5.5 V | `[ina219.pdf p. 25]` | 1 |
+| How many GPIO pins does the RP2040 have? | 36 (30 de usuario + 6 QSPI) | `[rp2040-datasheet.pdf p. 231]` | 1 |
+
+Son solo 3 preguntas: sirven para ver que funciona, no para medir calidad. La evaluación formal es la semana 2. Detalle en [docs/primeras-pruebas.md](docs/primeras-pruebas.md).
+
+---
+
+## Pruebas
+
+```bash
+pytest -v
+```
+
+Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la búsqueda híbrida, el formato de las citas y la configuración de proveedores. No usan red ni cargan modelos.
+
+<img src="docs/images/pr3-pytest.png" width="700" alt="Salida de pytest" />
+
+---
+
+## Solución de problemas
+
+| Problema | Qué hacer |
+|---|---|
+| `FALLÓ` al descargar | Baja ese PDF [a mano](#los-3-pdfs-que-se-bajan-a-mano) |
+| `No hay índice` | Corre `datasheetgpt ingest` |
+| `ingest` tarda mucho | Es normal en CPU; rehace el índice completo cada vez |
+| `LLM_PROVIDER=gemini requiere GEMINI_API_KEY` | Agrega la clave en `.env` o usa `none` |
+| El modelo de Gemini ya no existe | Cambia `GEMINI_MODEL` en `.env` |
+
+---
+
+## Roadmap
+
+| Semana | Tema | Estado |
+|:---:|---|:---:|
+| 1 | RAG con citas: ingesta, búsqueda híbrida, CLI y CI | ✅ |
+| 2 | Conjunto de evaluación: ~50 preguntas, recall@5 y MRR | ⬜ |
+| 3 | Mejor troceo: tablas, títulos de sección, encabezados repetidos | ⬜ |
+| 4 | Reranking y filtro por componente | ⬜ |
+| 5 | Calidad de respuesta: verificar citas, Ollama vs Gemini | ⬜ |
+| 6 | Interfaz web con citas que abren el PDF en su página | ⬜ |
+| 7 | Más componentes, OCR e indexado incremental | ⬜ |
+| 8 | Docker, demo publicada y artículo | ⬜ |
+
+Cada semana tiene su [issue](https://github.com/HugoDavidRS/datasheetgpt/issues). Historial de versiones en [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## English
+
+DatasheetGPT is a small Retrieval-Augmented Generation pipeline for electronic component datasheets. It extracts PDFs page by page, indexes them with local ONNX embeddings plus BM25, fuses both rankings with Reciprocal Rank Fusion, and returns excerpts or answers cited as `[file p. N]`. No PyTorch, no vector database and no paid API required: the default `LLM_PROVIDER=none` mode prints the top cited excerpts. Ollama and Gemini are wired in but not yet tested against a live model.
+
+```bash
+pip install -e ".[dev]"
+datasheetgpt download && datasheetgpt ingest
+datasheetgpt ask "How many GPIO pins does the RP2040 have?"
+```
+
+---
+
+## Licencia
+
+Código bajo licencia [MIT](LICENSE). Los datasheets pertenecen a sus fabricantes: este repositorio **no los redistribuye**, solo enlaza a sus sitios oficiales. Proyecto independiente, sin relación con los fabricantes.
