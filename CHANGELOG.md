@@ -5,6 +5,19 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Sin publicar]
 
+## [0.8.0]
+
+Semana 7, segunda parte: indexado incremental. Adelanta de la semana 8 la documentación que no depende de publicar.
+
+### Añadido
+- Indexado incremental: `data/index/manifest.json` guarda el SHA-256 y el componente de cada PDF. `ingest` solo extrae y calcula embeddings de los PDFs nuevos o cambiados, reutiliza el resto y quita los que salieron de `sources.json`. BM25 se recalcula siempre (segundos).
+- `ingest --completo` para rehacer todo; también se rehace si cambian `--size`, `--overlap` o `--quitar-encabezados`, o si falta el manifiesto (por ejemplo, tras una corrida cortada a medias).
+- README: diagramas de indexado y de consulta actualizados, tabla de métricas por semana y guía rápida de la interfaz web.
+- Plan de OCR documentado en el issue #11 (sin instalar Tesseract todavía: ningún PDF indexado es escaneado).
+
+### Quitado
+- `ingest.ingest_all`, reemplazada por `index.update`.
+
 ## [0.7.0]
 
 Semana 7, primera parte: robustez de la interfaz web, sin depender del modelo. Indexado incremental, OCR y más datasheets siguen pendientes en el issue #11.

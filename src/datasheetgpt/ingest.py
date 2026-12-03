@@ -53,17 +53,3 @@ def ingest_pdf(path: Path, component: str, size: int = 800, overlap: int = 150, 
                 "text": chunk,
             })
     return chunks
-
-
-def ingest_all(pdf_dir: Path, sources: list[dict], size: int = 800, overlap: int = 150,
-               strip_headers: bool = False) -> list[dict]:
-    chunks = []
-    for src in sources:
-        path = pdf_dir / src["file"]
-        if not path.exists():
-            print(f"  (falta) {src['file']}: no se ingiere")
-            continue
-        part = ingest_pdf(path, src["component"], size, overlap, strip_headers)
-        print(f"  {src['component']}: {len(part)} fragmentos")
-        chunks += part
-    return chunks
