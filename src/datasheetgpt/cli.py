@@ -43,16 +43,20 @@ def cmd_download(_args) -> int:
 
 
 def cmd_ingest(args) -> int:
-    from .index import build
-    from .ingest import ingest_all
+    import time
 
-    chunks = ingest_all(PDF_DIR, load_sources(), args.size, args.overlap, args.quitar_encabezados)
-    if not chunks:
+    from .index import update
+
+    t0 = time.perf_counter()
+    params = {"size": args.size, "overlap": args.overlap, "strip_headers": args.quitar_encabezados}
+    s = update(load_sources(), PDF_DIR, INDEX_DIR, params, full=args.completo)
+    if not s["reutilizados"] and not s["procesados"]:
         print("No hay PDFs en data/pdfs/. Corre primero: datasheetgpt download")
         return 1
-    print(f"Indexando {len(chunks)} fragmentos...")
-    build(chunks, INDEX_DIR)
-    print(f"Índice guardado en {INDEX_DIR}")
+    for name in s["quitados"]:
+        print(f"  quitado      {name}")
+    print(f"\n{len(s['procesados'])} procesados, {len(s['reutilizados'])} sin cambios, {len(s['quitados'])} quitados "
+          f"en {time.perf_counter() - t0:.0f} s. Índice en {INDEX_DIR}")
     return 0
 
 
@@ -211,6 +215,7 @@ def main(argv=None) -> int:
     ing.add_argument("--size", type=int, default=800, help="caracteres por fragmento")
     ing.add_argument("--overlap", type=int, default=150, help="caracteres de solapamiento")
     ing.add_argument("--quitar-encabezados", action="store_true", help="quita encabezados y pies repetidos (experimental)")
+    ing.add_argument("--completo", action="store_true", help="rehace todo el índice aunque los PDFs no hayan cambiado")
     ing.set_defaults(fn=cmd_ingest)
     ask = sub.add_parser("ask", help="pregunta sobre los datasheets")
     ask.add_argument("question")

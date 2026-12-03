@@ -8,7 +8,7 @@ sin recorrer PDFs de 600 páginas. Corre gratis en CPU, sin PyTorch y sin base d
 [![pruebas](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Embeddings](https://img.shields.io/badge/embeddings-locales%20(ONNX)-30D158)](#cómo-funciona)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.7.0-FF9F0A)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.8.0-FF9F0A)](CHANGELOG.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
 [Instalar](#instalación) · [Demo](#demo) · [Interfaz web](#interfaz-web) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
@@ -79,8 +79,9 @@ Las imágenes muestran la salida real de cada comando, presentada con el estilo 
 | Datasheets indexados en esta versión | 7 |
 | Páginas con texto | 1,608 |
 | Fragmentos | 4,903 |
-| Tiempo de indexado en CPU (laptop) | 14 min, incluida la descarga del modelo |
-| Pruebas automáticas | 66, sin red |
+| Tiempo de indexado en CPU (laptop) | 7.6 min completo (14 min la primera vez, con la descarga del modelo) |
+| Reindexar sin cambios / agregando un PDF | 1 s / 17 s (INA219, 129 fragmentos) |
+| Pruebas automáticas | 69, sin red |
 | Preguntas de evaluación | 60 (52 con respuesta + 8 sin respuesta) |
 | Costo | $0 con `LLM_PROVIDER=none` u `ollama` |
 
@@ -133,6 +134,24 @@ Abre `http://127.0.0.1:8000`. Solo escucha en tu computadora (127.0.0.1) y funci
 - **Comparar, Registros y Calculadora**: las [herramientas sin modelo](#herramientas-sin-modelo).
 - API documentada en `http://127.0.0.1:8000/api/docs`.
 
+### Guía rápida
+
+1. **Preguntar**: escribe la pregunta en inglés y nombra el componente («What is the I2C address of the BME280?»): así solo se busca en su datasheet. La primera consulta tarda ~10 s mientras se cargan los modelos; después, ~2 s.
+2. **Verificar**: haz clic en una cita como `[bst-bme280-ds002.pdf p. 33]`. La página se abre a la derecha (debajo en el teléfono); con `‹` y `›` ves las páginas vecinas, y «Abrir el PDF» abre el documento completo. Ctrl + clic abre la cita en otra pestaña.
+3. **Más rápido o más preciso**: desmarca «Reranker»: la búsqueda pasa de ~1.6 s a ~0.03 s, a cambio de menos precisión (ver [resultados](#reranking-y-filtro-por-componente-semana-4)). «Fragmentos» elige cuántos se muestran.
+4. **Comparar**: escribe una característica («supply voltage range») y marca de 2 a 5 componentes.
+5. **Registros**: elige el registro, pega el valor leído (`0x399F`, `0b00100111` o decimal) y cada campo sale con su significado y la página de su tabla.
+6. **Calculadora**: Ohm, divisor de voltaje o resistencia para LED; acepta `4.7k`, `20m`, `10u`.
+7. **Compartir una pregunta**: la dirección cambia a `?q=...`; al abrirla se repite la búsqueda.
+
+<img src="docs/images/web-comparar.png" width="100%" alt="Comparar el voltaje de alimentación del BME280, NEO-6M e INA219" />
+
+<img src="docs/images/web-registros.png" width="100%" alt="Registro de configuración del INA219 decodificado campo por campo, con la tabla del datasheet al lado" />
+
+<img src="docs/images/web-calculadora.png" width="100%" alt="Calculadora de resistencia para LED" />
+
+<img src="docs/images/web-movil.png" width="40%" alt="La interfaz en un teléfono" />
+
 ### Protecciones de la interfaz web
 
 | Protección | Cómo funciona |
@@ -149,14 +168,6 @@ La detección de inyección es una lista de frases, no una garantía: lo que rea
 <img src="docs/images/semana7-limite.png" width="100%" alt="Aviso del límite de consultas" />
 
 <img src="docs/images/semana7-latencia.png" width="100%" alt="Salida de datasheetgpt latencia" />
-
-<img src="docs/images/web-comparar.png" width="100%" alt="Comparar el voltaje de alimentación del BME280, NEO-6M e INA219" />
-
-<img src="docs/images/web-registros.png" width="100%" alt="Registro de configuración del INA219 decodificado campo por campo, con la tabla del datasheet al lado" />
-
-<img src="docs/images/web-calculadora.png" width="100%" alt="Calculadora de resistencia para LED" />
-
-<img src="docs/images/web-movil.png" width="40%" alt="La interfaz en un teléfono" />
 
 ---
 
@@ -194,25 +205,46 @@ Se eligen con `LLM_PROVIDER` en `.env`. Todos usan el cliente `openai` con disti
 
 ## Cómo funciona
 
+**Indexado** (`datasheetgpt ingest`, incremental desde la semana 7)
+
 ```mermaid
 flowchart LR
-    A[sources.json] -->|download| B[PDFs]
-    B -->|PyMuPDF, por página| C[Fragmentos de ~800 caracteres<br/>archivo · componente · página]
+    A[sources.json] -->|download| B[PDFs en data/pdfs]
+    B --> H{¿SHA-256 igual al<br/>de manifest.json?}
+    H -->|sí| R[Reutiliza fragmentos<br/>y embeddings]
+    H -->|no o nuevo| C[PyMuPDF por página<br/>fragmentos de ~800 caracteres]
     C --> D[Embeddings<br/>bge-small-en-v1.5 ONNX]
-    C --> E[Índice BM25]
-    Q[Pregunta] --> D
-    Q --> E
-    Q -->|nombra un componente?| K[Filtro por componente]
-    K --> D
-    K --> E
-    D -->|top 50| F[Reciprocal Rank Fusion]
-    E -->|top 50| F
-    F -->|top 20| R[Reranker<br/>MiniLM-L-12 ONNX]
-    R -->|top 5| G{LLM_PROVIDER}
-    G -->|none| H[Fragmentos citados]
-    G -->|ollama / gemini| I[Respuesta con citas]
+    R --> I[(data/index<br/>chunks · embeddings · BM25 · manifest)]
+    D --> I
+    C --> I
 ```
 
+Sin cambios en los PDFs, `ingest` tarda 1 s; al volver a agregar el INA219, solo procesa ese archivo (17 s):
+
+<img src="docs/images/semana7-ingest-un-pdf.png" width="100%" alt="ingest procesa solo el INA219 y reutiliza los otros 6 datasheets" />
+
+**Consulta** (CLI o web)
+
+```mermaid
+flowchart LR
+    U[Pregunta] --> L{Límite por IP<br/>solo web}
+    L --> CA{¿En caché?}
+    CA -->|sí| HITS
+    CA -->|no| K[Filtro por componente]
+    K --> D[Embeddings] & E[BM25]
+    D -->|top 50| F[Reciprocal Rank Fusion]
+    E -->|top 50| F
+    F -->|top 20| RR[Reranker<br/>MiniLM-L-12 ONNX]
+    RR -->|top 5| HITS[Fragmentos con cita]
+    HITS --> J{¿Inyección o<br/>sin modelo?}
+    J -->|sí| N[Solo fragmentos + aviso]
+    J -->|no| G[Ollama / Gemini<br/>datos entre etiquetas]
+    G -->|streaming| V[Respuesta + citas verificadas]
+    HITS --> P[Visor: página citada<br/>como imagen]
+    T[Comparar · Registros · Calculadora] -.->|sin modelo| P
+```
+
+- **Indexado incremental**: `manifest.json` guarda el SHA-256 de cada PDF; `ingest` solo extrae y embebe los nuevos o cambiados, y quita los que salieron de `sources.json`. Si cambian `--size`, `--overlap` o `--quitar-encabezados`, o con `--completo`, rehace todo.
 - **Página intacta**: ningún fragmento cruza de una página a otra, así la cita siempre es exacta.
 - **Búsqueda híbrida**: BM25 encuentra tokens como `0x76` o `SDO`; los embeddings encuentran la misma idea con otras palabras.
 - **RRF**: combina los dos rankings por puesto, sin calibrar puntajes de escalas distintas.
@@ -242,7 +274,7 @@ datasheetgpt/
 ├── docs/                      primeras pruebas e imágenes
 ├── src/datasheetgpt/
 │   ├── ingest.py              PDF → fragmentos con página
-│   ├── index.py               embeddings + BM25
+│   ├── index.py               embeddings + BM25, indexado incremental
 │   ├── search.py              búsqueda híbrida con RRF
 │   ├── answer.py              prompt y citas
 │   ├── llm.py                 none / ollama / gemini
@@ -256,6 +288,20 @@ datasheetgpt/
 ---
 
 ## Resultados
+
+### Métricas por semana
+
+Búsqueda medida con las mismas 60 preguntas de [`eval/preguntas.jsonl`](eval/preguntas.jsonl) (52 con respuesta). Los tiempos son en CPU de una laptop.
+
+| Semana | Cambio | recall@1 | recall@5 | MRR@10 | Tiempo |
+|:---:|---|:---:|:---:|:---:|---|
+| 1 | Búsqueda híbrida (3 preguntas a mano) | — | 3/3 | — | indexado completo: 14 min |
+| 2 | Línea base con 60 preguntas | 35 % | 62 % | 0.46 | 0.03 s por búsqueda |
+| 3 | Variantes de troceo (ninguna mejora) | 23–29 % | 56–63 % | — | — |
+| 4 | Filtro por componente + reranker | **54 %** | **73 %** | **0.62** | 1.6 s por búsqueda |
+| 5 | Verificación de citas | sin cambio | sin cambio | sin cambio | métricas de respuesta pendientes: sin modelo |
+| 6 | Interfaz web y herramientas | sin cambio | sin cambio | sin cambio | — |
+| 7 | Caché, límite, inyección e indexado incremental | sin cambio | sin cambio | sin cambio | pregunta repetida: 1 ms (antes ~1.9 s); `ingest` sin cambios: 1 s; con un PDF nuevo: 17 s (antes 7.6 min) |
 
 ### Línea base (semana 2)
 
@@ -305,9 +351,9 @@ Tres preguntas revisadas a mano: el fragmento correcto salió en el top 5 en las
 pytest -v
 ```
 
-Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la búsqueda híbrida, el formato de las citas, la configuración de proveedores, el formato del conjunto de evaluación, las herramientas (incluida una revisión de que cada tabla de registros cubre todas las combinaciones de bits) y la API web con un modelo falso. No usan red ni cargan modelos.
+Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la búsqueda híbrida, el formato de las citas, la configuración de proveedores, el formato del conjunto de evaluación, las herramientas (incluida una revisión de que cada tabla de registros cubre todas las combinaciones de bits) la API web con un modelo falso y el indexado incremental con PDFs generados en la prueba. No usan red ni cargan modelos.
 
-<img src="docs/images/semana7-pytest.png" width="100%" alt="Salida de pytest" />
+<img src="docs/images/semana8-pytest.png" width="100%" alt="Salida de pytest" />
 
 ---
 
@@ -317,7 +363,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 |---|---|
 | `FALLÓ` al descargar | Baja ese PDF [a mano](#los-3-pdfs-que-se-bajan-a-mano) |
 | `No hay índice` | Corre `datasheetgpt ingest` |
-| `ingest` tarda mucho | Es normal en CPU; rehace el índice completo cada vez |
+| `ingest` tarda mucho | La primera vez (o con `--completo`) procesa todo; después solo los PDFs nuevos o cambiados |
 | `Falta FastAPI` al correr `web` | `pip install -e ".[web]"` |
 | La primera pregunta en la web tarda ~10 s | Carga los modelos de embeddings y reranking una vez; las siguientes son más rápidas |
 | Windows bloquea `datasheetgpt.exe` | Usa `python -m datasheetgpt ...` ([detalle](#instalación)) |
@@ -336,7 +382,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | 4 | Reranking y filtro por componente: recall@1 35 % → 54 % | ✅ |
 | 5 | Calidad de respuesta: verificar citas, Ollama vs Gemini | ⬜ |
 | 6 | Interfaz web con streaming, visor de la página citada y herramientas sin modelo | ✅ |
-| 7 | Robustez de la web (límite, caché, inyección, latencia) ✅; más componentes, OCR e indexado incremental ⬜ | 🟡 |
+| 7 | Robustez de la web e indexado incremental ✅; OCR ([plan](https://github.com/HugoDavidRS/datasheetgpt/issues/11)) y 3 PDFs manuales ⬜ | 🟡 |
 | 8 | Docker, demo publicada y artículo | ⬜ |
 
 Cada semana tiene su [issue](https://github.com/HugoDavidRS/datasheetgpt/issues). Historial de versiones en [CHANGELOG.md](CHANGELOG.md).
