@@ -66,8 +66,32 @@ def cmd_ask(args) -> int:
     from .search import Reranker, search
 
     reranker = None if args.sin_rerank else Reranker()
+    if args.agente:
+        return ask_agent(args.question, Index(INDEX_DIR), reranker)
     hits = search(args.question, Index(INDEX_DIR), top_k=args.k, filter_component=True, reranker=reranker)
     print(answer(args.question, hits))
+    return 0
+
+
+def ask_agent(question: str, idx, reranker) -> int:
+    from . import agent, llm
+    from .answer import INJECTION_NOTICE, check_citations, looks_like_injection
+
+    provider = llm.get_client()
+    if provider is None:
+        print("--agente necesita un modelo: LLM_PROVIDER=ollama o gemini en .env")
+        return 1
+    if looks_like_injection(question):
+        print(INJECTION_NOTICE)
+        return 1
+    out = agent.run(question, idx, *provider, reranker,
+                    on_step=lambda name, a: print(f"  → {name}({', '.join(f'{k}={v!r}' for k, v in a.items())})", flush=True))
+    cites = check_citations(out["answer"], out["hits"])
+    print("\n" + out["answer"])
+    if cites["validas"]:
+        print("\nFuentes:\n" + "\n".join(cites["validas"]))
+    if cites["invalidas"]:
+        print("\nAviso: estas citas no corresponden a ningún fragmento consultado: " + ", ".join(cites["invalidas"]))
     return 0
 
 
@@ -111,9 +135,32 @@ def cmd_eval_answers(args) -> int:
     kwargs = {"mode": "hibrida", "filter_component": True, "reranker": Reranker()}
     pause = args.pausa if args.pausa is not None else (6.0 if os.getenv("LLM_PROVIDER") == "gemini" else 0.0)
     print(f"Respondiendo {len(questions)} preguntas con {provider[1]} (pausa de {pause:g} s entre llamadas)...", flush=True)
-    rows = run_answers(questions, Index(INDEX_DIR), generate, kwargs, pause=pause)
-    md = answers_report(rows, os.getenv("LLM_PROVIDER", "none"), provider[1])
+    # Las respuestas crudas se guardan en .jsonl: otra corrida con el mismo modelo solo pide las que faltan
+    # (útil cuando la cuota diaria se acaba a media evaluación).
+    raw = args.out.with_suffix(".jsonl")
+    done = {}
+    if raw.exists():
+        for line in raw.read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            if r.get("modelo") == provider[1] and not r.get("error"):
+                done[r["id"]] = r
+    if done:  # se vuelven a calificar con la heurística y la verificación de citas actuales (sin llamar al modelo)
+        from .evaluate import score
+        from .search import search
+
+        idx = Index(INDEX_DIR)
+        for q in questions:
+            if q["id"] in done:
+                hits = search(q["pregunta"], idx, top_k=5, **kwargs)
+                done[q["id"]].update(score(q, done[q["id"]]["respuesta"], hits))
+    todo = [q for q in questions if q["id"] not in done]
+    print(f"{len(done)} ya respondidas con este modelo; faltan {len(todo)}.", flush=True)
+    for r in run_answers(todo, Index(INDEX_DIR), generate, kwargs, pause=pause) if todo else []:
+        done[r["id"]] = {**r, "modelo": provider[1]}
+    rows = [done.get(q["id"]) or {"id": q["id"], "error": "pendiente"} for q in questions]
     args.out.parent.mkdir(parents=True, exist_ok=True)
+    raw.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows if not r.get("error")), encoding="utf-8")
+    md = answers_report(rows, os.getenv("LLM_PROVIDER", "none"), provider[1])
     args.out.write_text(md, encoding="utf-8")
     print(md)
     print(f"Guardado en {args.out}")
@@ -223,6 +270,7 @@ def main(argv=None) -> int:
     ask.add_argument("question")
     ask.add_argument("-k", type=int, default=5, help="fragmentos a recuperar")
     ask.add_argument("--sin-rerank", action="store_true", help="más rápido: omite el reranker (menos preciso)")
+    ask.add_argument("--agente", action="store_true", help="el modelo elige herramientas: búsqueda, comparador, registros, calculadora")
     ask.set_defaults(fn=cmd_ask)
     ev = sub.add_parser("eval", help="mide recall@1, recall@5 y MRR de la búsqueda")
     ev.add_argument("--out", type=Path, default=ROOT / "docs" / "resultados" / "eval.md")

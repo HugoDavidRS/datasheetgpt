@@ -102,3 +102,12 @@ def test_gemini_client_uses_google_endpoint(monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
     client, model = llm.get_client()
     assert "generativelanguage.googleapis.com" in str(client.base_url) and model == "gemini-3.8-flash"
+
+
+def test_grouped_citations_are_split():
+    from datasheetgpt.answer import parse_citations
+
+    text = ("a [bme.pdf p. 26, p. 27] b [bme.pdf p. 2, 9] c [rp.pdf p. 10, rp.pdf p. 125] "
+            "d [x.pdf p. 1; y.pdf p. 3] e [not a citation] f [z.pdf p. 4]")
+    assert parse_citations(text) == [("bme.pdf", 26), ("bme.pdf", 27), ("bme.pdf", 2), ("bme.pdf", 9),
+                                     ("rp.pdf", 10), ("rp.pdf", 125), ("x.pdf", 1), ("y.pdf", 3), ("z.pdf", 4)]

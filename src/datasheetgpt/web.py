@@ -26,6 +26,7 @@ class Question(BaseModel):
     question: str = Field(min_length=3, max_length=500)
     k: int = Field(default=5, ge=1, le=10)
     rerank: bool = True
+    agente: bool = Field(default=False, description="el modelo elige herramientas (búsqueda, comparador, registros, calculadora)")
 
 
 class Compare(BaseModel):
@@ -138,29 +139,47 @@ def ask(q: Question) -> StreamingResponse:
         if provider is None:
             yield ndjson({"type": "notice", "text": "LLM_PROVIDER=none: se muestran los fragmentos citados, sin redactar respuesta."})
             return
-        key = (question, q.k, q.rerank, provider[1])
+        key = (question, q.k, q.rerank, q.agente, provider[1])
         t1 = time.perf_counter()
         if key in _answers:  # ahorra cuota del modelo con preguntas repetidas
             _answers.move_to_end(key)
-            text = _answers[key]
+            text, extra = _answers[key]
             stats["cache_respuesta"] = True
+            if extra:
+                yield ndjson({"type": "agent_hits", "hits": [hit_json(h) for h in extra]})
             yield ndjson({"type": "token", "text": text})
         else:
-            parts = []
+            parts, extra = [], []
             try:
-                for piece in llm.stream(*provider, SYSTEM, build_prompt(question, hits)):
-                    parts.append(piece)
-                    yield ndjson({"type": "token", "text": piece})
+                if q.agente:
+                    from . import agent
+
+                    run = agent.run_iter(question, get_index(), *provider, get_reranker() if q.rerank else None)
+                    while True:
+                        try:
+                            tool, args = next(run)
+                        except StopIteration as done:  # el nombre de "as" se borra al salir del except
+                            result = done.value
+                            break
+                        yield ndjson({"type": "step", "tool": tool, "args": args})
+                    parts, extra = [result["answer"]], result["hits"]
+                    if extra:
+                        yield ndjson({"type": "agent_hits", "hits": [hit_json(h) for h in extra]})
+                    yield ndjson({"type": "token", "text": parts[0]})
+                else:
+                    for piece in llm.stream(*provider, SYSTEM, build_prompt(question, hits)):
+                        parts.append(piece)
+                        yield ndjson({"type": "token", "text": piece})
             except Exception as e:  # el servicio del modelo puede fallar o rechazar la llamada
                 stats["resultado"] = "error_modelo"
                 yield ndjson({"type": "notice", "text": f"No se pudo obtener respuesta del modelo: {type(e).__name__}"})
                 return
             text = "".join(parts)
-            _answers[key] = text
+            _answers[key] = (text, extra)
             if len(_answers) > ANSWER_CACHE_SIZE:
                 _answers.popitem(last=False)
-        stats.update(modelo_ms=round((time.perf_counter() - t1) * 1000), resultado="respuesta")
-        cites = check_citations(text, hits)
+        stats.update(modelo_ms=round((time.perf_counter() - t1) * 1000), resultado="agente" if q.agente else "respuesta")
+        cites = check_citations(text, hits + list(extra))
         yield ndjson({"type": "done", "valid_citations": cites["validas"], "invalid_citations": cites["invalidas"]})
 
     def events():

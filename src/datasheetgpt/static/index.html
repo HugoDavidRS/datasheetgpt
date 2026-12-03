@@ -46,6 +46,8 @@
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 12px; }
   .answer { border-color: var(--accent); background: var(--accent-soft); white-space: pre-wrap; }
   .notice { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); font-size: 14px; }
+  .steps { margin-top: 12px; padding: 12px 16px 12px 36px; font-size: 13px; color: var(--muted); }
+  .steps::before { content: "Herramientas usadas"; display: block; margin-left: -20px; font: 600 13px "Segoe UI", system-ui, sans-serif; color: var(--text); }
   .bad { color: var(--bad); font-size: 14px; margin-top: 8px; }
   .good { color: var(--ok); font-size: 14px; margin-top: 8px; }
   .hit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -96,6 +98,7 @@
       </div>
       <div class="opts">
         <label><input id="rerank" type="checkbox" checked> Reranker (más preciso, ~2 s)</label>
+        <label title="El modelo elige entre búsqueda, comparador, registros y calculadora"><input id="agente" type="checkbox"> Agente con herramientas</label>
         <label>Fragmentos <select id="k"><option>3</option><option selected>5</option><option>8</option></select></label>
       </div>
       <div class="examples" aria-label="Ejemplos">
@@ -227,9 +230,9 @@ async function ask(question) {
   await run("ask", async (p) => {
     p.status.textContent = "Buscando…";
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, k: Number($("k").value), rerank: $("rerank").checked }) });
+      body: JSON.stringify({ question, k: Number($("k").value), rerank: $("rerank").checked, agente: $("agente").checked }) });
     if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(typeof d.detail === "string" ? d.detail : `HTTP ${r.status}`); }
-    const answer = el("div", "card answer"); const hits = el("div");
+    const answer = el("div", "card answer"); const hits = el("div"); const steps = el("ol", "card steps");
     p.out.append(hits);
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = "", count = 0;
@@ -241,9 +244,18 @@ async function ask(question) {
       while ((nl = buf.indexOf("\n")) >= 0) {
         const e = JSON.parse(buf.slice(0, nl)); buf = buf.slice(nl + 1);
         if (e.type === "hits") { count = e.hits.length; e.hits.forEach((h, i) => hits.append(hitCard(h, i + 1))); p.status.textContent = "Redactando…"; }
-        else if (e.type === "token") { if (!answer.isConnected) p.out.prepend(answer); answer.textContent += e.text; }
+        else if (e.type === "step") {
+          if (!steps.isConnected) { p.out.prepend(steps); }
+          steps.append(el("li", "mono", `${e.tool}(${Object.entries(e.args).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")})`));
+          p.status.textContent = `Usando ${e.tool}…`;
+        }
+        else if (e.type === "agent_hits") { hits.prepend(el("p", "hint", "Fragmentos que consultó el agente:")); e.hits.forEach((h) => hits.append(hitCard(h))); }
+        else if (e.type === "token") { if (!answer.isConnected) (steps.isConnected ? steps.after(answer) : p.out.prepend(answer)); answer.textContent += e.text; }
         else if (e.type === "notice") p.out.insertBefore(el("div", "card notice", e.text), hits);
         else if (e.type === "done") {
+          // Las citas de la respuesta también abren su página en el visor.
+          const parts = answer.textContent.split(/(\[[^\[\]]+?\.pdf p\. \d+\])/i);
+          answer.replaceChildren(...parts.map((s) => { const m = s.match(/^\[(.+) p\. (\d+)\]$/i); return m ? pdfLink({ cita: s, file: m[1], page: Number(m[2]) }) : s; }));
           if (e.valid_citations.length) answer.after(el("div", "good", "Citas verificadas: " + e.valid_citations.join(", ")));
           if (e.invalid_citations.length) answer.after(el("div", "bad", "Citas que no corresponden a ningún fragmento: " + e.invalid_citations.join(", ")));
         }

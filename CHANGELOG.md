@@ -5,6 +5,21 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Sin publicar]
 
+## [0.9.0]
+
+Semana 5 terminada con Gemini real, agente con herramientas y pruebas con modelo en la web.
+
+### Añadido
+- Métricas de respuestas con `gemini-3.1-flash-lite`: 85 % correctas y citadas (44/52), 0 citas inventadas, 8/8 rechazos correctos, 0.9 s por respuesta (`docs/resultados/respuestas.md`).
+- `ask --agente` y casilla en la web: el modelo usa `buscar_datasheet`, `comparar`, `decodificar_registro` y `calcular` mediante tool calling (máximo 5 pasos). La web muestra cada herramienta usada y los fragmentos que consultó; las páginas de las tablas de registros cuentan como fuentes.
+- `eval-respuestas` guarda las respuestas en `respuestas.jsonl`, reanuda solo las que faltan con el mismo modelo, recalifica las guardadas sin llamar al modelo y se detiene tras 3 errores seguidos (cuota agotada).
+- `eval-respuestas --pausa` y reintentos del cliente de Gemini para el nivel gratuito (antes en la rama `feat/pausa-gemini`).
+- En la web, las citas dentro de la respuesta también abren su página.
+
+### Cambiado
+- La verificación de citas entiende citas agrupadas: `[a.pdf p. 2, p. 10]`, `[a.pdf p. 2, 9]` y `[a.pdf p. 10, b.pdf p. 125]`.
+- La heurística de «correcta» acepta `399Fh` = `0x399F`, números en palabras («eight») y la mu griega (`μs`), y trata lo que va entre paréntesis como otra forma del mismo valor.
+
 ## [0.8.0]
 
 Semana 7, segunda parte: indexado incremental. Adelanta de la semana 8 la documentación que no depende de publicar.
