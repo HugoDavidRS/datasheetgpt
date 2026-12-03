@@ -8,13 +8,37 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import INDEX_DIR, LATENCY_LOG, PDF_DIR, SOURCES
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="DatasheetGPT", docs_url="/api/docs", redoc_url=None)
+# Solo responde a peticiones dirigidas a esta computadora: evita que una página maliciosa use la API local
+# (y la cuota del modelo) con un ataque de DNS rebinding.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+
+MAX_BODY_BYTES = 16 * 1024
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+       "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+                    "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin",
+                    "Permissions-Policy": "camera=(), microphone=(), geolocation=()"}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    # shortcut: se fía de Content-Length; un cuerpo chunked sin esa cabecera lo acota Pydantic (máx. 500 caracteres).
+    if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
+        return JSONResponse({"detail": "Petición demasiado grande"}, status_code=413)
+    response = await call_next(request)
+    for key, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(key, value)
+    if not request.url.path.startswith(("/api/docs", "/openapi.json")):  # Swagger UI carga su JS desde un CDN
+        response.headers.setdefault("Content-Security-Policy", CSP)
+    return response
 
 LIMIT_PER_MINUTE = int(os.getenv("WEB_LIMITE_POR_MINUTO", "20"))
 ANSWER_CACHE_SIZE = 128
