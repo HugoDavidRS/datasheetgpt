@@ -8,7 +8,7 @@ sin recorrer PDFs de 600 páginas. Corre gratis en CPU, sin PyTorch y sin base d
 [![pruebas](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Embeddings](https://img.shields.io/badge/embeddings-locales%20(ONNX)-30D158)](#cómo-funciona)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.2.0-FF9F0A)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.3.0-FF9F0A)](CHANGELOG.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
 [Instalar](#instalación) · [Demo](#demo) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
@@ -96,6 +96,8 @@ datasheetgpt ask "What is the operating voltage range of the INA219?"
 ```
 
 Los datasheets y el modelo de embeddings están en inglés, así que las preguntas funcionan mejor en inglés.
+
+Si Windows bloquea `datasheetgpt.exe` ("Una directiva de Control de aplicaciones bloqueó este archivo", pasa con el Control inteligente de aplicaciones porque pip genera ese ejecutable sin firma), usa el mismo comando a través de Python: `python -m datasheetgpt ingest`, `python -m datasheetgpt ask "..."`, etc.
 
 ### Los 3 PDFs que se bajan a mano
 
@@ -191,7 +193,11 @@ Lo que dice la línea base:
 - **ATmega328P es el punto débil** (14 % en el top 5). Hipótesis: sus datos clave están en la lista de características de la portada, compartida con ATmega48/88/168, y compite con 650 páginas.
 - Es un límite inferior: si otra página dice lo mismo con otras palabras, no cuenta como acierto.
 
-Detalle por componente y lista de fallos en [docs/resultados/semana-2.md](docs/resultados/semana-2.md). Las semanas 3 y 4 se medirán contra esta tabla.
+Detalle por componente y lista de fallos en [docs/resultados/semana-2.md](docs/resultados/semana-2.md).
+
+### Troceo (semana 3)
+
+Se probaron 5 variantes del troceo contra la línea base: quitar encabezados y pies repetidos, cortar en espacios, poner el componente delante del texto y fragmentos de 500 y 1200 caracteres. **Ninguna mejoró la búsqueda**: recall@5 híbrido quedó entre 56 % y 63 % y recall@1 bajó. Solo embeddings se mantuvo en 73–75 % en todas, así que el cuello de botella es la fusión con BM25, no el troceo. Quitar encabezados quedó como opción: `ingest --quitar-encabezados`. Detalle en [docs/resultados/semana-3.md](docs/resultados/semana-3.md).
 
 ### Primeras pruebas (semana 1)
 
@@ -218,6 +224,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | `FALLÓ` al descargar | Baja ese PDF [a mano](#los-3-pdfs-que-se-bajan-a-mano) |
 | `No hay índice` | Corre `datasheetgpt ingest` |
 | `ingest` tarda mucho | Es normal en CPU; rehace el índice completo cada vez |
+| Windows bloquea `datasheetgpt.exe` | Usa `python -m datasheetgpt ...` ([detalle](#instalación)) |
 | `LLM_PROVIDER=gemini requiere GEMINI_API_KEY` | Agrega la clave en `.env` o usa `none` |
 | El modelo de Gemini ya no existe | Cambia `GEMINI_MODEL` en `.env` |
 
@@ -229,7 +236,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 |:---:|---|:---:|
 | 1 | RAG con citas: ingesta, búsqueda híbrida, CLI y CI | ✅ |
 | 2 | Conjunto de evaluación: 60 preguntas, recall@1, recall@5 y MRR | ✅ |
-| 3 | Mejor troceo: tablas, títulos de sección, encabezados repetidos | ⬜ |
+| 3 | Troceo: encabezados repetidos y tamaño de fragmento (sin mejora; ver resultados) | ✅ |
 | 4 | Reranking y filtro por componente | ⬜ |
 | 5 | Calidad de respuesta: verificar citas, Ollama vs Gemini | ⬜ |
 | 6 | Interfaz web con citas que abren el PDF en su página | ⬜ |
