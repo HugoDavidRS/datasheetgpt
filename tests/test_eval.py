@@ -41,5 +41,5 @@ def test_report_lists_misses():
     result = {"answerable": questions[:2], "ranks": {"hibrida": {"q1": 1, "q2": None}}}
     md = report(questions, result, datetime.date(2026, 11, 28))
     assert "Fecha: 2026-11-28 · 3 preguntas (2 con respuesta" in md
-    assert "| hibrida | 50 % | 50 % | 0.50 |" in md
+    assert "| hibrida | 50 % | 50 % | 0.50 | - |" in md
     assert "`q2` BME280" in md and "puesto > 10" in md

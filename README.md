@@ -8,7 +8,7 @@ sin recorrer PDFs de 600 páginas. Corre gratis en CPU, sin PyTorch y sin base d
 [![pruebas](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Embeddings](https://img.shields.io/badge/embeddings-locales%20(ONNX)-30D158)](#cómo-funciona)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.3.0-FF9F0A)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.4.0-FF9F0A)](CHANGELOG.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
 [Instalar](#instalación) · [Demo](#demo) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
@@ -72,7 +72,7 @@ Las imágenes muestran la salida real de cada comando, presentada con el estilo 
 | Páginas con texto | 1,608 |
 | Fragmentos | 4,903 |
 | Tiempo de indexado en CPU (laptop) | 14 min, incluida la descarga del modelo |
-| Pruebas automáticas | 18, sin red |
+| Pruebas automáticas | 22, sin red |
 | Preguntas de evaluación | 60 (52 con respuesta + 8 sin respuesta) |
 | Costo | $0 con `LLM_PROVIDER=none` u `ollama` |
 
@@ -133,9 +133,13 @@ flowchart LR
     C --> E[Índice BM25]
     Q[Pregunta] --> D
     Q --> E
+    Q -->|nombra un componente?| K[Filtro por componente]
+    K --> D
+    K --> E
     D -->|top 50| F[Reciprocal Rank Fusion]
     E -->|top 50| F
-    F -->|top 5| G{LLM_PROVIDER}
+    F -->|top 20| R[Reranker<br/>MiniLM-L-12 ONNX]
+    R -->|top 5| G{LLM_PROVIDER}
     G -->|none| H[Fragmentos citados]
     G -->|ollama / gemini| I[Respuesta con citas]
 ```
@@ -143,6 +147,8 @@ flowchart LR
 - **Página intacta**: ningún fragmento cruza de una página a otra, así la cita siempre es exacta.
 - **Búsqueda híbrida**: BM25 encuentra tokens como `0x76` o `SDO`; los embeddings encuentran la misma idea con otras palabras.
 - **RRF**: combina los dos rankings por puesto, sin calibrar puntajes de escalas distintas.
+- **Filtro por componente**: si la pregunta nombra un componente («BME280», «NEO-6»), solo se busca en su datasheet.
+- **Reranker**: un cross-encoder lee cada par pregunta-fragmento de los 20 mejores candidatos y los reordena. Es lo que más mejoró la búsqueda (semana 4). Con `ask --sin-rerank` se omite: es más rápido pero menos preciso.
 - **Prompt acotado**: se le pide al modelo responder solo con los fragmentos y decir "No lo encontré en el datasheet" si falta la respuesta.
 
 | Parte | Tecnología |
@@ -150,6 +156,7 @@ flowchart LR
 | Extracción | PyMuPDF |
 | Embeddings | fastembed, `BAAI/bge-small-en-v1.5` |
 | Palabras clave | rank-bm25 |
+| Reranking | fastembed, `Xenova/ms-marco-MiniLM-L-12-v2` |
 | Vectores | NumPy |
 | LLM | cliente `openai` (Ollama o Gemini) |
 | Pruebas | pytest y GitHub Actions |
@@ -195,6 +202,19 @@ Lo que dice la línea base:
 
 Detalle por componente y lista de fallos en [docs/resultados/semana-2.md](docs/resultados/semana-2.md).
 
+### Reranking y filtro por componente (semana 4)
+
+| Configuración | recall@1 | recall@5 | MRR@10 | s/pregunta |
+|---|:---:|:---:|:---:|:---:|
+| Línea base: híbrida | 35 % | 62 % | 0.46 | 0.03 |
+| Híbrida + filtro | 33 % | 63 % | 0.45 | 0.03 |
+| **Híbrida + filtro + reranker (por defecto)** | **54 %** | **73 %** | **0.62** | 1.57 |
+| Solo embeddings + filtro + reranker | 50 % | 77 % | 0.61 | 1.96 |
+
+El reranker sube la respuesta correcta al primer lugar en 54 % de las preguntas (antes 35 %), a cambio de ~1.6 s por pregunta en CPU. ATmega328P sigue siendo el punto débil (14 %). Detalle y comparación de modelos en [docs/resultados/semana-4.md](docs/resultados/semana-4.md).
+
+<img src="docs/images/semana4-eval.png" width="100%" alt="Salida de datasheetgpt eval en la semana 4" />
+
 ### Troceo (semana 3)
 
 Se probaron 5 variantes del troceo contra la línea base: quitar encabezados y pies repetidos, cortar en espacios, poner el componente delante del texto y fragmentos de 500 y 1200 caracteres. **Ninguna mejoró la búsqueda**: recall@5 híbrido quedó entre 56 % y 63 % y recall@1 bajó. Solo embeddings se mantuvo en 73–75 % en todas, así que el cuello de botella es la fusión con BM25, no el troceo. Quitar encabezados quedó como opción: `ingest --quitar-encabezados`. Detalle en [docs/resultados/semana-3.md](docs/resultados/semana-3.md).
@@ -237,7 +257,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | 1 | RAG con citas: ingesta, búsqueda híbrida, CLI y CI | ✅ |
 | 2 | Conjunto de evaluación: 60 preguntas, recall@1, recall@5 y MRR | ✅ |
 | 3 | Troceo: encabezados repetidos y tamaño de fragmento (sin mejora; ver resultados) | ✅ |
-| 4 | Reranking y filtro por componente | ⬜ |
+| 4 | Reranking y filtro por componente: recall@1 35 % → 54 % | ✅ |
 | 5 | Calidad de respuesta: verificar citas, Ollama vs Gemini | ⬜ |
 | 6 | Interfaz web con citas que abren el PDF en su página | ⬜ |
 | 7 | Más componentes, OCR e indexado incremental | ⬜ |

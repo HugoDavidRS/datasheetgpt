@@ -21,7 +21,7 @@ def build_prompt(question: str, hits: list[dict]) -> str:
 
 def format_hits(hits: list[dict]) -> str:
     return "\n\n".join(
-        f"{n}. {citation(h)} {h['component']} (rrf={h['score']:.4f})\n   {h['text']}"
+        f"{n}. {citation(h)} {h['component']} (score={h['score']:.4f})\n   {h['text']}"
         for n, h in enumerate(hits, start=1)
     )
 

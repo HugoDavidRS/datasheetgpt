@@ -3,6 +3,24 @@
 Todos los cambios importantes del proyecto, de la versión más nueva a la más antigua.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico](https://semver.org/lang/es/).
 
+## [0.4.0]
+
+Semana 4: reranking y filtro por componente.
+
+### Añadido
+- Reranker local (cross-encoder ONNX `Xenova/ms-marco-MiniLM-L-12-v2` con fastembed) sobre los 20 mejores candidatos.
+- Filtro por componente: si la pregunta nombra un componente, solo se busca en su datasheet.
+- `ask --sin-rerank` para respuestas más rápidas.
+- `eval` compara 7 configuraciones y mide el tiempo por pregunta; por defecto guarda en `docs/resultados/eval.md`.
+
+### Cambiado
+- `ask` usa por defecto búsqueda híbrida + filtro + reranker.
+- La salida de `ask` muestra `score=` en lugar de `rrf=`, porque ahora la puntuación puede venir del reranker.
+
+### Resultados
+- recall@1 35 % → 54 %, recall@5 62 % → 73 %, MRR@10 0.46 → 0.62 con las mismas 60 preguntas.
+- Costo: ~1.6 s por pregunta en CPU (antes 0.03 s).
+
 ## [0.3.0]
 
 Semana 3: experimentos de troceo.

@@ -59,9 +59,10 @@ def cmd_ingest(args) -> int:
 def cmd_ask(args) -> int:
     from .answer import answer
     from .index import Index
-    from .search import search
+    from .search import Reranker, search
 
-    hits = search(args.question, Index(INDEX_DIR), top_k=args.k)
+    reranker = None if args.sin_rerank else Reranker()
+    hits = search(args.question, Index(INDEX_DIR), top_k=args.k, filter_component=True, reranker=reranker)
     print(answer(args.question, hits))
     return 0
 
@@ -103,9 +104,10 @@ def main(argv=None) -> int:
     ask = sub.add_parser("ask", help="pregunta sobre los datasheets")
     ask.add_argument("question")
     ask.add_argument("-k", type=int, default=5, help="fragmentos a recuperar")
+    ask.add_argument("--sin-rerank", action="store_true", help="más rápido: omite el reranker (menos preciso)")
     ask.set_defaults(fn=cmd_ask)
     ev = sub.add_parser("eval", help="mide recall@1, recall@5 y MRR de la búsqueda")
-    ev.add_argument("--out", type=Path, default=ROOT / "docs" / "resultados" / "semana-2.md")
+    ev.add_argument("--out", type=Path, default=ROOT / "docs" / "resultados" / "eval.md")
     ev.set_defaults(fn=cmd_eval)
     args = p.parse_args(argv)
     return args.fn(args)
