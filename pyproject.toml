@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "datasheetgpt"
-version = "0.1.0"
+version = "0.2.0"
 description = "RAG con citas sobre hojas de datos de componentes electrónicos"
 readme = "README.md"
 license = "MIT"

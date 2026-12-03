@@ -1,12 +1,15 @@
-"""CLI: datasheetgpt download | ingest | ask "pregunta"."""
+"""CLI: datasheetgpt download | ingest | ask "pregunta" | eval."""
 import argparse
 import json
 import sys
 import urllib.request
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 from . import INDEX_DIR, PDF_DIR, ROOT, SOURCES
+
+EVAL_FILE = ROOT / "eval" / "preguntas.jsonl"
 
 USER_AGENT = "DatasheetGPT/0.1 (datasheet downloader)"
 
@@ -63,6 +66,28 @@ def cmd_ask(args) -> int:
     return 0
 
 
+def cmd_eval(args) -> int:
+    from .evaluate import load_questions, report, run, validate, verify_pages
+    from .index import Index
+
+    questions = load_questions(EVAL_FILE)
+    errors = validate(questions, {s["file"] for s in load_sources()})
+    if errors:
+        print("\n".join(errors))
+        return 1
+    problems = verify_pages(questions, PDF_DIR)
+    for p in problems:
+        print(f"  aviso: {p}")
+    present = {p.name for p in PDF_DIR.glob("*.pdf")}
+    questions = [q for q in questions if q["archivo"] in present]  # solo los datasheets indexados
+    md = report(questions, run(questions, Index(INDEX_DIR)))
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(md, encoding="utf-8")
+    print(md)
+    print(f"Guardado en {args.out}")
+    return 0
+
+
 def main(argv=None) -> int:
     load_dotenv(ROOT / ".env")
     if hasattr(sys.stdout, "reconfigure"):
@@ -75,6 +100,9 @@ def main(argv=None) -> int:
     ask.add_argument("question")
     ask.add_argument("-k", type=int, default=5, help="fragmentos a recuperar")
     ask.set_defaults(fn=cmd_ask)
+    ev = sub.add_parser("eval", help="mide recall@1, recall@5 y MRR de la búsqueda")
+    ev.add_argument("--out", type=Path, default=ROOT / "docs" / "resultados" / "semana-2.md")
+    ev.set_defaults(fn=cmd_eval)
     args = p.parse_args(argv)
     return args.fn(args)
 

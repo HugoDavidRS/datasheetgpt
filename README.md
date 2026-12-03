@@ -8,7 +8,7 @@ sin recorrer PDFs de 600 páginas. Corre gratis en CPU, sin PyTorch y sin base d
 [![pruebas](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Embeddings](https://img.shields.io/badge/embeddings-locales%20(ONNX)-30D158)](#cómo-funciona)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1.0-FF9F0A)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.2.0-FF9F0A)](CHANGELOG.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
 [Instalar](#instalación) · [Demo](#demo) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
@@ -72,7 +72,8 @@ Las imágenes muestran la salida real de cada comando, presentada con el estilo 
 | Páginas con texto | 1,608 |
 | Fragmentos | 4,903 |
 | Tiempo de indexado en CPU (laptop) | 14 min, incluida la descarga del modelo |
-| Pruebas automáticas | 13, sin red |
+| Pruebas automáticas | 18, sin red |
+| Preguntas de evaluación | 60 (52 con respuesta + 8 sin respuesta) |
 | Costo | $0 con `LLM_PROVIDER=none` u `ollama` |
 
 Componentes: ESP32-S3, RP2040, BME280, NEO-6M, SX1276, INA219 y ATmega328P. Con descarga manual: STM32F103, MPU-6050 y DS18B20.
@@ -173,15 +174,28 @@ datasheetgpt/
 
 ## Resultados
 
-Con `LLM_PROVIDER=none` y 7 datasheets indexados, revisando a mano si el fragmento correcto aparece en el top 5:
+### Línea base (semana 2)
 
-| Pregunta | Dato | Cita | Puesto |
-|---|---|---|:---:|
-| What is the I2C address of the BME280 when SDO is connected to GND? | `0x76` | `[bst-bme280-ds002.pdf p. 32]` | 4 |
-| What is the operating voltage range of the INA219? | 3 V a 5.5 V | `[ina219.pdf p. 25]` | 1 |
-| How many GPIO pins does the RP2040 have? | 36 (30 de usuario + 6 QSPI) | `[rp2040-datasheet.pdf p. 231]` | 1 |
+`datasheetgpt eval` corre las 60 preguntas de [`eval/preguntas.jsonl`](eval/preguntas.jsonl) (52 con respuesta en los 7 PDFs indexados y 8 sin respuesta) y mide si el fragmento del archivo y la página correctos sale entre los primeros. Cada página esperada se comprobó contra el PDF.
 
-Son solo 3 preguntas: sirven para ver que funciona, no para medir calidad. La evaluación formal es la semana 2. Detalle en [docs/primeras-pruebas.md](docs/primeras-pruebas.md).
+| Modo de búsqueda | recall@1 | recall@5 | MRR@10 |
+|---|:---:|:---:|:---:|
+| Híbrida (BM25 + embeddings, la actual) | 35 % | 62 % | 0.46 |
+| Solo BM25 | 23 % | 50 % | 0.33 |
+| Solo embeddings | 33 % | 75 % | 0.50 |
+
+<img src="docs/images/eval.png" width="100%" alt="Salida de datasheetgpt eval" />
+
+Lo que dice la línea base:
+- **La fusión híbrida hoy resta**: solo embeddings acierta más en el top 5. Hipótesis por comprobar: BM25 favorece páginas de tablas con muchos números y siglas repetidas.
+- **ATmega328P es el punto débil** (14 % en el top 5). Hipótesis: sus datos clave están en la lista de características de la portada, compartida con ATmega48/88/168, y compite con 650 páginas.
+- Es un límite inferior: si otra página dice lo mismo con otras palabras, no cuenta como acierto.
+
+Detalle por componente y lista de fallos en [docs/resultados/semana-2.md](docs/resultados/semana-2.md). Las semanas 3 y 4 se medirán contra esta tabla.
+
+### Primeras pruebas (semana 1)
+
+Tres preguntas revisadas a mano: el fragmento correcto salió en el top 5 en las tres (puestos 4, 1 y 1). Detalle en [docs/primeras-pruebas.md](docs/primeras-pruebas.md).
 
 ---
 
@@ -191,7 +205,7 @@ Son solo 3 preguntas: sirven para ver que funciona, no para medir calidad. La ev
 pytest -v
 ```
 
-Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la búsqueda híbrida, el formato de las citas y la configuración de proveedores. No usan red ni cargan modelos.
+Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la búsqueda híbrida, el formato de las citas, la configuración de proveedores y el formato del conjunto de evaluación. No usan red ni cargan modelos.
 
 <img src="docs/images/pr3-pytest.png" width="100%" alt="Salida de pytest" />
 
@@ -214,7 +228,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | Semana | Tema | Estado |
 |:---:|---|:---:|
 | 1 | RAG con citas: ingesta, búsqueda híbrida, CLI y CI | ✅ |
-| 2 | Conjunto de evaluación: ~50 preguntas, recall@5 y MRR | ⬜ |
+| 2 | Conjunto de evaluación: 60 preguntas, recall@1, recall@5 y MRR | ✅ |
 | 3 | Mejor troceo: tablas, títulos de sección, encabezados repetidos | ⬜ |
 | 4 | Reranking y filtro por componente | ⬜ |
 | 5 | Calidad de respuesta: verificar citas, Ollama vs Gemini | ⬜ |

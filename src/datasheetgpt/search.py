@@ -13,7 +13,16 @@ def rrf(rankings: list[list[int]], k: int = 60) -> list[tuple[int, float]]:
     return sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
 
 
-def search(query: str, idx: Index, top_k: int = 5, pool: int = 50) -> list[dict]:
-    bm25_rank = np.argsort(-idx.bm25.get_scores(tokenize(query)))[:pool].tolist()
-    dense_rank = np.argsort(-(idx.emb @ idx.embed_query(query)))[:pool].tolist()
-    return [{**idx.chunks[i], "score": s} for i, s in rrf([bm25_rank, dense_rank])[:top_k]]
+MODES = ("hibrida", "bm25", "densa")
+
+
+def search(query: str, idx: Index, top_k: int = 5, pool: int = 50, mode: str = "hibrida") -> list[dict]:
+    """mode: "hibrida" (BM25 + coseno con RRF), "bm25" o "densa" (solo coseno), para comparar en la evaluación."""
+    rankings = []
+    if mode in ("hibrida", "bm25"):
+        rankings.append(np.argsort(-idx.bm25.get_scores(tokenize(query)))[:pool].tolist())
+    if mode in ("hibrida", "densa"):
+        rankings.append(np.argsort(-(idx.emb @ idx.embed_query(query)))[:pool].tolist())
+    if not rankings:
+        raise ValueError(f"mode debe ser uno de {MODES}")
+    return [{**idx.chunks[i], "score": s} for i, s in rrf(rankings)[:top_k]]
