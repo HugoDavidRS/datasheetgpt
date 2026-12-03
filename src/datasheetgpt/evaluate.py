@@ -81,12 +81,33 @@ def metrics(ranks: list[int | None]) -> dict:
     }
 
 
-def run(questions: list[dict], idx, modes=("hibrida", "bm25", "densa"), k: int = 10) -> dict:
-    from .search import search
+CONFIGS = {  # la primera es la que usa ask por defecto; el detalle por componente se reporta para ella
+    "hibrida+filtro+rerank": {"mode": "hibrida", "filter_component": True, "reranker": True},
+    "hibrida": {"mode": "hibrida"},
+    "bm25": {"mode": "bm25"},
+    "densa": {"mode": "densa"},
+    "hibrida+filtro": {"mode": "hibrida", "filter_component": True},
+    "densa+filtro": {"mode": "densa", "filter_component": True},
+    "densa+filtro+rerank": {"mode": "densa", "filter_component": True, "reranker": True},
+}
 
+
+def run(questions: list[dict], idx, configs: dict | None = None, k: int = 10) -> dict:
+    """configs: nombre -> argumentos de search(); "reranker": True usa el cross-encoder local."""
+    import time
+
+    from .search import Reranker, search
+
+    configs = configs or CONFIGS
     answerable = [q for q in questions if q["respuesta"] is not None]
-    ranks = {m: {q["id"]: first_hit(search(q["pregunta"], idx, top_k=k, mode=m), q) for q in answerable} for m in modes}
-    return {"answerable": answerable, "ranks": ranks}
+    reranker = Reranker() if any(c.get("reranker") for c in configs.values()) else None
+    ranks, seconds = {}, {}
+    for name, cfg in configs.items():
+        kwargs = {**cfg, "reranker": reranker if cfg.get("reranker") else None}
+        start = time.perf_counter()
+        ranks[name] = {q["id"]: first_hit(search(q["pregunta"], idx, top_k=k, **kwargs), q) for q in answerable}
+        seconds[name] = (time.perf_counter() - start) / max(len(answerable), 1)
+    return {"answerable": answerable, "ranks": ranks, "seconds": seconds}
 
 
 def report(questions: list[dict], result: dict, today: datetime.date | None = None) -> str:
@@ -104,14 +125,16 @@ def report(questions: list[dict], result: dict, today: datetime.date | None = No
         "Una pregunta cuenta como acierto si entre los fragmentos recuperados hay uno del archivo y la página correctos. "
         "MRR@10 = promedio de 1/puesto del primer acierto (0 si no aparece en el top 10).",
         "",
-        "## Por modo de búsqueda",
+        "## Por configuración",
         "",
-        "| Modo | recall@1 | recall@5 | MRR@10 |",
-        "|---|:---:|:---:|:---:|",
+        "| Configuración | recall@1 | recall@5 | MRR@10 | s/pregunta |",
+        "|---|:---:|:---:|:---:|:---:|",
     ]
+    secs = result.get("seconds", {})
     for m in modes:
         s = metrics(list(ranks[m].values()))
-        lines.append(f"| {m} | {pct(s['r1'])} | {pct(s['r5'])} | {s['mrr']:.2f} |")
+        t = f"{secs[m]:.2f}" if m in secs else "-"
+        lines.append(f"| {m} | {pct(s['r1'])} | {pct(s['r5'])} | {s['mrr']:.2f} | {t} |")
     lines += ["", f"## Por componente ({modes[0]})", "", "| Componente | Preguntas | recall@1 | recall@5 | MRR@10 |", "|---|:---:|:---:|:---:|:---:|"]
     for c in comps:
         s = metrics([ranks[modes[0]][q["id"]] for q in answerable if q["componente"] == c])
