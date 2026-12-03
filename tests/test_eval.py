@@ -43,3 +43,27 @@ def test_report_lists_misses():
     assert "Fecha: 2026-11-28 · 3 preguntas (2 con respuesta" in md
     assert "| hibrida | 50 % | 50 % | 0.50 | - |" in md
     assert "`q2` BME280" in md and "puesto > 10" in md
+
+
+def test_contains_expected_heuristic():
+    from datasheetgpt.evaluate import contains_expected
+    assert contains_expected("It is 0x76 when SDO=GND [x.pdf p. 32]", "0x76")
+    assert contains_expected("Supply from 3 V to 5.5 V", "3 V to 5.5 V")
+    assert not contains_expected("Supply from 3 V to 3.6 V", "3 V to 5.5 V")
+    assert not contains_expected("It has 136 pins", "36 (30 user + 6 QSPI)")
+    assert contains_expected("Bluetooth 5 LE support", "Bluetooth 5 (LE)")
+    assert contains_expected("An Xtensa 32-bit LX7 dual-core CPU", "Xtensa 32-bit LX7 dual-core")
+
+
+def test_answers_report_with_fake_model(monkeypatch):
+    from datasheetgpt import evaluate
+    import datasheetgpt.search as search_mod
+    hit = {"file": "a.pdf", "page": 32, "component": "BME280", "text": "0x76", "score": 1.0}
+    monkeypatch.setattr(search_mod, "search", lambda *a, **k: [hit])
+    qs = [Q, {**Q, "id": "q2", "respuesta": None, "paginas": [], "evidencia": None}]
+    replies = {"I2C address?": iter(["0x76 [a.pdf p. 32]", "No lo encontré en el datasheet"])}
+    rows = evaluate.run_answers(qs, None, lambda q, h: next(replies[q]), {})
+    assert rows[0]["correcta"] and rows[0]["citas_validas"] == 1 and rows[1]["rechazo"]
+    md = evaluate.answers_report(rows, "fake", "modelo", datetime.date(2026, 12, 2))
+    assert "| Respuestas correctas (preguntas con respuesta en el PDF) | 100 % (1/1) |" in md
+    assert "(rechazo correcto) | 100 % (1/1) |" in md and "Ninguna." in md

@@ -72,7 +72,7 @@ Las imágenes muestran la salida real de cada comando, presentada con el estilo 
 | Páginas con texto | 1,608 |
 | Fragmentos | 4,903 |
 | Tiempo de indexado en CPU (laptop) | 14 min, incluida la descarga del modelo |
-| Pruebas automáticas | 22, sin red |
+| Pruebas automáticas | 27, sin red |
 | Preguntas de evaluación | 60 (52 con respuesta + 8 sin respuesta) |
 | Costo | $0 con `LLM_PROVIDER=none` u `ollama` |
 
@@ -150,6 +150,7 @@ flowchart LR
 - **Filtro por componente**: si la pregunta nombra un componente («BME280», «NEO-6»), solo se busca en su datasheet.
 - **Reranker**: un cross-encoder lee cada par pregunta-fragmento de los 20 mejores candidatos y los reordena. Es lo que más mejoró la búsqueda (semana 4). Con `ask --sin-rerank` se omite: es más rápido pero menos preciso.
 - **Prompt acotado**: se le pide al modelo responder solo con los fragmentos y decir "No lo encontré en el datasheet" si falta la respuesta.
+- **Citas verificadas**: cada `[archivo p. N]` de la respuesta se compara con los fragmentos recuperados; si el modelo inventa una página, `ask` lo avisa. `eval-respuestas` mide aciertos, rechazos correctos y citas inventadas (necesita Ollama o Gemini).
 
 | Parte | Tecnología |
 |---|---|

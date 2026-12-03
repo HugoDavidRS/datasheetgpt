@@ -3,6 +3,14 @@
 Todos los cambios importantes del proyecto, de la versión más nueva a la más antigua.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+Semana 5 (en curso): herramientas para evaluar respuestas. Las métricas se publicarán con un modelo real.
+
+### Añadido
+- Verificación de citas: `ask` solo lista como fuentes las citas que corresponden a fragmentos recuperados y avisa si el modelo inventa una.
+- `eval-respuestas`: mide respuestas correctas (heurística), rechazos correctos en preguntas sin respuesta y citas inventadas. Necesita `LLM_PROVIDER=ollama` o `gemini`; `--limite N` para cuotas pequeñas.
+
 ## [0.4.0]
 
 Semana 4: reranking y filtro por componente.
