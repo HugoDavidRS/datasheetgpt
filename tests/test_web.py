@@ -160,3 +160,21 @@ def test_rate_limit(client, monkeypatch):
     r = client.post("/api/comparar", json={"question": "supply voltage", "componentes": ["BME280", "INA219"]})
     assert r.status_code == 429 and int(r.headers["retry-after"]) > 0
     assert client.post("/api/calc", json={"tipo": "ohm", "valores": {"v": 5, "r": 250}}).status_code == 200  # barato: sin límite
+
+
+def test_agent_mode_streams_steps_and_checks_citations_against_tool_hits(client, monkeypatch):
+    from datasheetgpt import agent, llm
+
+    extra = {**HIT, "file": "ina219.pdf", "page": 19, "component": "INA219", "text": "BRNG"}
+
+    def fake_run_iter(*a):
+        yield "decodificar_registro", {"componente": "INA219"}
+        return {"answer": "32 V [ina219.pdf p. 19] [bst-bme280-ds002.pdf p. 32]", "steps": [], "hits": [extra]}
+
+    monkeypatch.setattr(llm, "get_client", lambda: (None, "fake"))
+    monkeypatch.setattr(agent, "run_iter", fake_run_iter)
+    ev = events(client.post("/api/ask", json={"question": "INA219 config 0x399F?", "agente": True}))
+    assert ev["step"]["tool"] == "decodificar_registro" and ev["agent_hits"]["hits"][0]["cita"] == "[ina219.pdf p. 19]"
+    assert ev["done"]["valid_citations"] == ["[ina219.pdf p. 19]", "[bst-bme280-ds002.pdf p. 32]"]
+    rows = [json.loads(l) for l in web.LATENCY_LOG.read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["resultado"] == "agente"

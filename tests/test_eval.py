@@ -1,6 +1,8 @@
 import datetime
 import json
 
+import pytest
+
 from datasheetgpt import ROOT
 from datasheetgpt.cli import EVAL_FILE, load_sources
 from datasheetgpt.evaluate import first_hit, load_questions, metrics, report, validate
@@ -67,3 +69,57 @@ def test_answers_report_with_fake_model(monkeypatch):
     md = evaluate.answers_report(rows, "fake", "modelo", datetime.date(2026, 12, 2))
     assert "| Respuestas correctas (preguntas con respuesta en el PDF) | 100 % (1/1) |" in md
     assert "(rechazo correcto) | 100 % (1/1) |" in md and "Ninguna." in md
+
+
+def test_service_errors_are_reported_not_counted(monkeypatch):
+    from datasheetgpt import evaluate
+    import datasheetgpt.search as search_mod
+
+    monkeypatch.setattr(search_mod, "search", lambda *a, **k: [])
+    replies = iter(["0x76", RuntimeError("503")])
+
+    def gen(q, h):
+        r = next(replies)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    rows = evaluate.run_answers([Q, {**Q, "id": "q2"}], None, gen, {})
+    assert rows[1]["error"] == "RuntimeError"
+    md = evaluate.answers_report(rows, "fake", "modelo", datetime.date(2026, 12, 2))
+    assert "1 preguntas respondidas, 1 sin respuesta del servicio (RuntimeError)" in md
+    assert "| 100 % (1/1) |" in md and "`q2`" in md
+
+
+@pytest.mark.parametrize("text, expected, ok", [
+    ("the address is 1000000", "1000000 (0x40)", True),       # cualquiera de las dos formas
+    ("the address is 0x40", "1000000 (0x40)", True),
+    ("reset value 399Fh", "0x399F", True),                     # notación de TI
+    ("532 μs (mu griega)", "532 µs", True),
+    ("532 µs", "532 µs typical, 586 µs max", False),            # falta un número: sigue contando como incompleta
+    ("each pin", "each pin", True),                            # "each" no se confunde con un hexadecimal
+])
+def test_contains_expected_variants(text, expected, ok):
+    from datasheetgpt.evaluate import contains_expected
+
+    assert contains_expected(text, expected) is ok
+
+
+def test_run_answers_stops_after_three_errors_in_a_row(monkeypatch):
+    from datasheetgpt import evaluate
+    import datasheetgpt.search as search_mod
+
+    monkeypatch.setattr(search_mod, "search", lambda *a, **k: [])
+
+    def boom(q, h):
+        raise RuntimeError("429")
+
+    rows = evaluate.run_answers([{**Q, "id": f"q{i}"} for i in range(10)], None, boom, {})
+    assert len(rows) == 3
+
+
+def test_number_words_count_as_digits():
+    from datasheetgpt.evaluate import contains_expected
+
+    assert contains_expected("a total of eight state machines", "8")
+    assert not contains_expected("someone said", "1")  # "one" dentro de otra palabra no cuenta

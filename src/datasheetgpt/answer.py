@@ -49,10 +49,29 @@ def format_hits(hits: list[dict]) -> str:
     )
 
 
+GROUP_RE = re.compile(r"\[([^\[\]]*?\.pdf[^\[\]]*)\]", re.I)
+PART_RE = re.compile(r"^\s*(?:(\S+?\.pdf)\s*)?(?:p\.\s*)?(\d+)\s*$", re.I)
+
+
+def parse_citations(text: str) -> list[tuple[str, int]]:
+    """(archivo, página) de cada cita, incluidas las agrupadas que escriben los modelos:
+    [a.pdf p. 2, p. 10], [a.pdf p. 2, 9] o [a.pdf p. 10, b.pdf p. 125]."""
+    out = []
+    for group in GROUP_RE.findall(text):
+        current = None
+        for part in re.split(r"[,;]", group):
+            m = PART_RE.match(part)
+            if m:
+                current = m.group(1) or current
+                if current:
+                    out.append((current, int(m.group(2))))
+    return out
+
+
 def check_citations(text: str, hits: list[dict]) -> dict:
     """Separa las citas del texto en válidas (son de un fragmento recuperado) e inválidas (inventadas)."""
     given = {(h["file"].lower(), int(h["page"])) for h in hits}
-    found = list(dict.fromkeys((f, int(p)) for f, p in CITE_RE.findall(text)))
+    found = list(dict.fromkeys(parse_citations(text)))
     return {
         "validas": [f"[{f} p. {p}]" for f, p in found if (f.lower(), p) in given],
         "invalidas": [f"[{f} p. {p}]" for f, p in found if (f.lower(), p) not in given],

@@ -8,7 +8,7 @@ sin recorrer PDFs de 600 páginas. Corre gratis en CPU, sin PyTorch y sin base d
 [![pruebas](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Embeddings](https://img.shields.io/badge/embeddings-locales%20(ONNX)-30D158)](#cómo-funciona)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.8.0-FF9F0A)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.9.0-FF9F0A)](CHANGELOG.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
 [Instalar](#instalación) · [Demo](#demo) · [Interfaz web](#interfaz-web) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
@@ -81,7 +81,8 @@ Las imágenes muestran la salida real de cada comando, presentada con el estilo 
 | Fragmentos | 4,903 |
 | Tiempo de indexado en CPU (laptop) | 7.6 min completo (14 min la primera vez, con la descarga del modelo) |
 | Reindexar sin cambios / agregando un PDF | 1 s / 17 s (INA219, 129 fragmentos) |
-| Pruebas automáticas | 69, sin red |
+| Pruebas automáticas | 85, sin red |
+| Respuestas correctas con Gemini | 85 % (44/52) con cita válida, 0 citas inventadas, 8/8 rechazos correctos |
 | Preguntas de evaluación | 60 (52 con respuesta + 8 sin respuesta) |
 | Costo | $0 con `LLM_PROVIDER=none` u `ollama` |
 
@@ -171,6 +172,26 @@ La detección de inyección es una lista de frases, no una garantía: lo que rea
 
 ---
 
+## Agente con herramientas
+
+Con `ask --agente` (o la casilla «Agente con herramientas» en la web), el modelo decide qué herramienta usar y redacta la respuesta solo con lo que devuelven: `buscar_datasheet`, `comparar`, `decodificar_registro` y `calcular`. Los valores salen de las herramientas, no de la memoria del modelo ni de su aritmética. Las páginas de las tablas de registros cuentan como fuentes al verificar las citas. Como mucho hace 5 llamadas por pregunta.
+
+```powershell
+python -m datasheetgpt ask --agente "I read 0x27 from the BME280 ctrl_meas register (0xF4). What oversampling and mode is that, and what is the I2C address when SDO is connected to GND?"
+```
+
+<img src="docs/images/semana5-agente-registro.png" width="100%" alt="El agente decodifica el registro 0xF4 del BME280 y busca la dirección I2C, con citas verificadas" />
+
+<img src="docs/images/semana5-agente-led.png" width="100%" alt="El agente usa la calculadora para la resistencia de un LED" />
+
+<img src="docs/images/web-agente.png" width="100%" alt="El agente en la web: herramientas usadas, respuesta con citas y la tabla del INA219 al lado" />
+
+En la web, repetir una pregunta sale de la caché: con Gemini, 3.9 s la primera vez y 7 ms la segunda.
+
+<img src="docs/images/semana5-latencia.png" width="100%" alt="Salida de datasheetgpt latencia con respuestas del modelo y de la caché" />
+
+---
+
 ## Herramientas sin modelo
 
 Cálculos y consultas que no deben depender de un LLM: el resultado es exacto o sale de una tabla citada.
@@ -199,7 +220,7 @@ Se eligen con `LLM_PROVIDER` en `.env`. Todos usan el cliente `openai` con disti
 |---|---|---|---|
 | `none` | Muestra los 5 fragmentos más relevantes con su cita | Nada | Probado |
 | `ollama` | Redacta la respuesta con un modelo local (`qwen2.5:3b`) | [Ollama](https://ollama.com) y `ollama pull qwen2.5:3b` | Sin probar con un modelo real |
-| `gemini` | Redacta la respuesta con Gemini | `GEMINI_API_KEY`; revisa los [límites y precios vigentes](https://ai.google.dev/gemini-api/docs/pricing) | Sin probar con un modelo real |
+| `gemini` | Redacta la respuesta con Gemini | `GEMINI_API_KEY` de [AI Studio](https://aistudio.google.com); revisa los [límites y precios vigentes](https://ai.google.dev/gemini-api/docs/pricing) | Probado con `gemini-3.1-flash-lite` y `gemini-3-flash-preview` (nivel gratuito) |
 
 ---
 
@@ -299,7 +320,7 @@ Búsqueda medida con las mismas 60 preguntas de [`eval/preguntas.jsonl`](eval/pr
 | 2 | Línea base con 60 preguntas | 35 % | 62 % | 0.46 | 0.03 s por búsqueda |
 | 3 | Variantes de troceo (ninguna mejora) | 23–29 % | 56–63 % | — | — |
 | 4 | Filtro por componente + reranker | **54 %** | **73 %** | **0.62** | 1.6 s por búsqueda |
-| 5 | Verificación de citas | sin cambio | sin cambio | sin cambio | métricas de respuesta pendientes: sin modelo |
+| 5 | Verificación de citas y respuestas con Gemini | sin cambio | sin cambio | sin cambio | 85 % de respuestas correctas y citadas; 0.9 s por respuesta |
 | 6 | Interfaz web y herramientas | sin cambio | sin cambio | sin cambio | — |
 | 7 | Caché, límite, inyección e indexado incremental | sin cambio | sin cambio | sin cambio | pregunta repetida: 1 ms (antes ~1.9 s); `ingest` sin cambios: 1 s; con un PDF nuevo: 17 s (antes 7.6 min) |
 
@@ -321,6 +342,28 @@ Lo que dice la línea base:
 - Es un límite inferior: si otra página dice lo mismo con otras palabras, no cuenta como acierto.
 
 Detalle por componente y lista de fallos en [docs/resultados/semana-2.md](docs/resultados/semana-2.md).
+
+### Calidad de las respuestas (semana 5)
+
+`datasheetgpt eval-respuestas` responde las 60 preguntas con el modelo y califica cada respuesta. Resultado con `gemini-3.1-flash-lite` (nivel gratuito, 2026-12-02; detalle en [docs/resultados/respuestas.md](docs/resultados/respuestas.md)):
+
+| Métrica | Valor |
+|---|:---:|
+| Respuestas correctas (52 preguntas con respuesta en el PDF) | **85 %** (44/52) |
+| Correctas y con al menos una cita válida, sin citas inventadas | **85 %** (44/52) |
+| Rechazo correcto en las 8 preguntas sin respuesta | **100 %** (8/8) |
+| Respuestas con citas inventadas | **0 %** |
+| «No lo encontré» cuando sí estaba | 12 % (6/52) |
+| Segundos por respuesta | 0.9 |
+
+Lo que dicen los números:
+- **El modelo no inventa**: ninguna cita apunta a una página que no recibió, y en las 8 preguntas sin respuesta dijo «No lo encontré».
+- **Los 6 «No lo encontré» son fallos de la búsqueda, no del modelo**: en los 6 la página correcta no estaba entre los 5 fragmentos (3 de ellos del ATmega328P). Mejorar la búsqueda es lo que más subiría este número.
+- **Los otros 2 fallos son respuestas incompletas**: 532 µs sin el máximo de 586 µs, y 264 kB sin «en seis bancos».
+- Al revisar la primera corrida se corrigieron dos cosas de la medición, no del modelo: las citas agrupadas como `[archivo p. 2, p. 10]` ahora cuentan, y la heurística acepta `399Fh` = `0x399F`, «eight» = 8 y la mu griega `μs`. Por eso «correctas y citadas» subió de 60 % a 85 % sin volver a llamar al modelo: `eval-respuestas` guarda las respuestas en `respuestas.jsonl` y las vuelve a calificar.
+- Con `gemini-3-flash-preview` solo alcanzó la cuota diaria gratuita para 20 preguntas: 18/20 correctas y 0 citas inventadas.
+
+<img src="docs/images/web-respuesta.png" width="100%" alt="Respuesta de Gemini con la cita verificada y la página 32 del BME280 abierta" />
 
 ### Reranking y filtro por componente (semana 4)
 
@@ -368,7 +411,8 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | La primera pregunta en la web tarda ~10 s | Carga los modelos de embeddings y reranking una vez; las siguientes son más rápidas |
 | Windows bloquea `datasheetgpt.exe` | Usa `python -m datasheetgpt ...` ([detalle](#instalación)) |
 | `LLM_PROVIDER=gemini requiere GEMINI_API_KEY` | Agrega la clave en `.env` o usa `none` |
-| El modelo de Gemini ya no existe | Cambia `GEMINI_MODEL` en `.env` |
+| El modelo de Gemini ya no existe o responde 503 (saturado) | Cambia `GEMINI_MODEL` en `.env`, por ejemplo a `gemini-3.1-flash-lite` |
+| `eval-respuestas` se detiene con `RateLimitError` | Se acabó la cuota diaria: vuelve a correrlo otro día y solo pedirá las preguntas que faltan |
 
 ---
 
@@ -380,7 +424,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | 2 | Conjunto de evaluación: 60 preguntas, recall@1, recall@5 y MRR | ✅ |
 | 3 | Troceo: encabezados repetidos y tamaño de fragmento (sin mejora; ver resultados) | ✅ |
 | 4 | Reranking y filtro por componente: recall@1 35 % → 54 % | ✅ |
-| 5 | Calidad de respuesta: verificar citas, Ollama vs Gemini | ⬜ |
+| 5 | Calidad de respuesta con Gemini: 85 % correctas y citadas, 0 citas inventadas; agente con herramientas | ✅ |
 | 6 | Interfaz web con streaming, visor de la página citada y herramientas sin modelo | ✅ |
 | 7 | Robustez de la web e indexado incremental ✅; OCR ([plan](https://github.com/HugoDavidRS/datasheetgpt/issues/11)) y 3 PDFs manuales ⬜ | 🟡 |
 | 8 | Docker, demo publicada y artículo | ⬜ |
@@ -391,7 +435,7 @@ Cada semana tiene su [issue](https://github.com/HugoDavidRS/datasheetgpt/issues)
 
 ## English
 
-DatasheetGPT is a small Retrieval-Augmented Generation pipeline for electronic component datasheets. It extracts PDFs page by page, indexes them with local ONNX embeddings plus BM25, fuses both rankings with Reciprocal Rank Fusion, and returns excerpts or answers cited as `[file p. N]`. No PyTorch, no vector database and no paid API required: the default `LLM_PROVIDER=none` mode prints the top cited excerpts. Ollama and Gemini are wired in but not yet tested against a live model. `datasheetgpt web` serves a local FastAPI page that streams the answer and opens every citation on its PDF page; deterministic tools (component comparison, register decoder for BME280/INA219, Ohm/divider/LED calculator) work without any model.
+DatasheetGPT is a small Retrieval-Augmented Generation pipeline for electronic component datasheets. It extracts PDFs page by page, indexes them with local ONNX embeddings plus BM25, fuses both rankings with Reciprocal Rank Fusion, and returns excerpts or answers cited as `[file p. N]`. No PyTorch, no vector database and no paid API required: the default `LLM_PROVIDER=none` mode prints the top cited excerpts. With Gemini (free tier, `gemini-3.1-flash-lite`) 85 % of the 52 answerable evaluation questions are answered correctly with a valid citation, with zero invented citations and 8/8 correct refusals; every "not found" was a retrieval miss. An optional agent (`ask --agente`) lets the model call the deterministic tools. Ollama is wired in but untested. `datasheetgpt web` serves a local FastAPI page that streams the answer and opens every citation on its PDF page; deterministic tools (component comparison, register decoder for BME280/INA219, Ohm/divider/LED calculator) work without any model.
 
 ```bash
 pip install -e ".[dev]"

@@ -148,43 +148,72 @@ def report(questions: list[dict], result: dict, today: datetime.date | None = No
     return "\n".join(lines)
 
 
+NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+
+
 def contains_expected(text: str, expected: str) -> bool:
     """Heurística: la respuesta menciona los números (o, si no hay, las palabras) de la respuesta esperada."""
-    norm = lambda s: s.lower().replace(",", "").replace("–", "-")
+    def norm(s: str) -> str:
+        s = s.lower().replace(",", "").replace("–", "-").replace("μ", "µ")  # mu griega y signo micro
+        s = re.sub(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", lambda m: str(NUMBER_WORDS.index(m.group(1)) + 1), s)
+        return re.sub(r"\b(?=[0-9a-f]*\d)([0-9a-f]+)h\b", r"0x\1", s)  # notación de TI: 399Fh = 0x399F
+
     t, e = norm(text), norm(expected)
-    numbers = re.findall(r"0x[0-9a-f]+|\d+(?:\.\d+)?", e)
-    if numbers:
-        return all(re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", t) for n in numbers)
+    # Lo que va entre paréntesis es otra forma del mismo valor: "1000000 (0x40)" acepta cualquiera de las dos.
+    forms = [re.sub(r"\([^)]*\)", "", e)] + re.findall(r"\(([^)]*)\)", e)
+    for form in forms:
+        numbers = re.findall(r"0x[0-9a-f]+|\d+(?:\.\d+)?", form)
+        if numbers and all(re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", t) for n in numbers):
+            return True
+    if re.findall(r"0x[0-9a-f]+|\d+(?:\.\d+)?", e):
+        return False
     words = [w for w in re.findall(r"[a-z]+", e) if len(w) > 3]
     return all(w in t for w in words)
 
 
-def run_answers(questions: list[dict], idx, generate, search_kwargs: dict, top_k: int = 5) -> list[dict]:
-    """Responde cada pregunta con el modelo y guarda lo necesario para el reporte."""
+def score(q: dict, text: str, hits: list[dict]) -> dict:
+    """Califica una respuesta: correcta (heurística), rechazo y citas válidas o inventadas."""
+    from .answer import check_citations, is_refusal
+
+    cites = check_citations(text, hits)
+    return {
+        "id": q["id"], "componente": q["componente"], "pregunta": q["pregunta"],
+        "esperada": q["respuesta"], "en_pdf": q["respuesta"] is not None,
+        "respuesta": text, "rechazo": is_refusal(text),
+        "correcta": q["respuesta"] is not None and contains_expected(text, q["respuesta"]),
+        "citas_validas": len(cites["validas"]), "citas_invalidas": cites["invalidas"],
+    }
+
+
+def run_answers(questions: list[dict], idx, generate, search_kwargs: dict, top_k: int = 5, pause: float = 0.0) -> list[dict]:
+    """Responde cada pregunta con el modelo y guarda lo necesario para el reporte.
+
+    pause: segundos de espera entre llamadas, para respetar los límites de un nivel gratuito.
+    """
     import time
 
-    from .answer import check_citations, is_refusal
     from .search import search
 
     rows = []
-    for q in questions:
+    for n, q in enumerate(questions):
+        if n and pause:
+            time.sleep(pause)
         hits = search(q["pregunta"], idx, top_k=top_k, **search_kwargs)
         start = time.perf_counter()
-        text = generate(q["pregunta"], hits)
-        cites = check_citations(text, hits)
-        rows.append({
-            "id": q["id"], "componente": q["componente"], "pregunta": q["pregunta"],
-            "esperada": q["respuesta"], "en_pdf": q["respuesta"] is not None,
-            "respuesta": text, "rechazo": is_refusal(text),
-            "correcta": q["respuesta"] is not None and contains_expected(text, q["respuesta"]),
-            "citas_validas": len(cites["validas"]), "citas_invalidas": cites["invalidas"],
-            "segundos": time.perf_counter() - start,
-        })
+        try:
+            text, error = generate(q["pregunta"], hits), None
+        except Exception as e:  # p. ej. 503 del servicio tras los reintentos: se anota y se sigue
+            text, error = "", type(e).__name__
+        rows.append({**score(q, text, hits), "segundos": time.perf_counter() - start, "error": error})
+        if len(rows) >= 3 and all(r["error"] for r in rows[-3:]):  # cuota agotada: no seguir gastando reintentos
+            break
     return rows
 
 
 def answers_report(rows: list[dict], provider: str, model: str, today: datetime.date | None = None) -> str:
     today = today or datetime.date.today()
+    errors = [r for r in rows if r.get("error")]
+    rows = [r for r in rows if not r.get("error")]  # las métricas cuentan solo preguntas que el servicio respondió
     yes = [r for r in rows if r["en_pdf"]]
     no = [r for r in rows if not r["en_pdf"]]
     pct = lambda n, d: f"{n / d * 100:.0f} %" if d else "-"
@@ -193,7 +222,8 @@ def answers_report(rows: list[dict], provider: str, model: str, today: datetime.
     lines = [
         "# Evaluación de las respuestas",
         "",
-        f"Fecha: {today.isoformat()} · modelo: `{provider}` / `{model}` · {len(rows)} preguntas.",
+        f"Fecha: {today.isoformat()} · modelo: `{provider}` / `{model}` · {len(rows)} preguntas respondidas"
+        + (f", {len(errors)} sin respuesta del servicio ({', '.join(sorted({r['error'] for r in errors}))})." if errors else "."),
         "",
         "«Correcta» es una heurística: la respuesta menciona los números (o las palabras clave) de la respuesta esperada.",
         "",
@@ -215,4 +245,6 @@ def answers_report(rows: list[dict], provider: str, model: str, today: datetime.
         lines.append(f"- `{r['id']}` {r['componente']}: {r['pregunta']} — esperado: {r['esperada'] or 'no encontrado'} — respondió: {short}")
     if not bad:
         lines.append("Ninguna.")
+    if errors:
+        lines += ["", "## Sin respuesta del servicio", "", ", ".join(f"`{r['id']}`" for r in errors)]
     return "\n".join(lines) + "\n"

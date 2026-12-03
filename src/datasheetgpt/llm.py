@@ -18,7 +18,8 @@ def get_client() -> tuple[OpenAI, str] | None:
         key = os.getenv("GEMINI_API_KEY")
         if not key:
             raise SystemExit("LLM_PROVIDER=gemini requiere GEMINI_API_KEY en .env")
-        return OpenAI(base_url=GEMINI_BASE_URL, api_key=key), os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+        # max_retries: el cliente espera y reintenta si se pasa del límite del nivel gratuito (429)
+        return OpenAI(base_url=GEMINI_BASE_URL, api_key=key, max_retries=5), os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
     raise SystemExit(f"LLM_PROVIDER desconocido: {provider!r} (usa none, ollama o gemini)")
 
 
