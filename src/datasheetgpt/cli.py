@@ -1,10 +1,12 @@
-"""CLI: datasheetgpt download | ingest."""
+"""CLI: datasheetgpt download | ingest | ask "pregunta"."""
 import argparse
 import json
 import sys
 import urllib.request
 
-from . import INDEX_DIR, PDF_DIR, SOURCES
+from dotenv import load_dotenv
+
+from . import INDEX_DIR, PDF_DIR, ROOT, SOURCES
 
 USER_AGENT = "DatasheetGPT/0.1 (datasheet downloader)"
 
@@ -51,13 +53,28 @@ def cmd_ingest(_args) -> int:
     return 0
 
 
+def cmd_ask(args) -> int:
+    from .answer import answer
+    from .index import Index
+    from .search import search
+
+    hits = search(args.question, Index(INDEX_DIR), top_k=args.k)
+    print(answer(args.question, hits))
+    return 0
+
+
 def main(argv=None) -> int:
+    load_dotenv(ROOT / ".env")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # consola de Windows
     p = argparse.ArgumentParser(prog="datasheetgpt")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("download", help="descarga los PDFs de data/sources.json").set_defaults(fn=cmd_download)
     sub.add_parser("ingest", help="extrae, trocea e indexa los PDFs").set_defaults(fn=cmd_ingest)
+    ask = sub.add_parser("ask", help="pregunta sobre los datasheets")
+    ask.add_argument("question")
+    ask.add_argument("-k", type=int, default=5, help="fragmentos a recuperar")
+    ask.set_defaults(fn=cmd_ask)
     args = p.parse_args(argv)
     return args.fn(args)
 
