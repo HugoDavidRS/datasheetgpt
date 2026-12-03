@@ -178,3 +178,23 @@ def test_agent_mode_streams_steps_and_checks_citations_against_tool_hits(client,
     assert ev["done"]["valid_citations"] == ["[ina219.pdf p. 19]", "[bst-bme280-ds002.pdf p. 32]"]
     rows = [json.loads(l) for l in web.LATENCY_LOG.read_text(encoding="utf-8").splitlines()]
     assert rows[-1]["resultado"] == "agente"
+
+
+def test_security_headers_and_limits(client):
+    r = client.get("/")
+    assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff"
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    big = client.post("/api/ask", content=b"x" * 20_000, headers={"Content-Type": "application/json"})
+    assert big.status_code == 413
+    assert client.get("/", headers={"Host": "evil.example"}).status_code == 400  # DNS rebinding
+
+
+def test_errors_do_not_leak_tracebacks(client, monkeypatch):
+    import datasheetgpt.search as search_mod
+
+    def boom(*a, **k):
+        raise RuntimeError("detalle interno /ruta/secreta")
+
+    monkeypatch.setattr(search_mod, "search", boom)
+    r = TestClient(web.app, raise_server_exceptions=False).post("/api/ask", json={"question": "otra pregunta"})
+    assert r.status_code == 500 and "secreta" not in r.text and "Traceback" not in r.text
