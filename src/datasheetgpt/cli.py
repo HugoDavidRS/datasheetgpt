@@ -160,7 +160,7 @@ def cmd_register(args) -> int:
         return 1
     print(f"{out['componente']} {out['registro']} ({out['nombre']}) = {out['valor']} = 0b{out['binario']}  {out['cita']}\n")
     for f in out["campos"]:
-        print(f"  {f['campo']:<9}{f['bits']:<8}{f['valor']:<6}{f['significado']:<26}{f['descripcion']}  {f['cita']}")
+        print(f"  {f['campo']:<9}{f['bits']:<8}{f['valor']:<6}{f['significado']:<26}{f['cita']}")
     return 0
 
 

@@ -8,10 +8,10 @@ sin recorrer PDFs de 600 páginas. Corre gratis en CPU, sin PyTorch y sin base d
 [![pruebas](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Embeddings](https://img.shields.io/badge/embeddings-locales%20(ONNX)-30D158)](#cómo-funciona)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.4.0-FF9F0A)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.6.0-FF9F0A)](CHANGELOG.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
-[Instalar](#instalación) · [Demo](#demo) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
+[Instalar](#instalación) · [Demo](#demo) · [Interfaz web](#interfaz-web) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
 
 </div>
 
@@ -29,6 +29,8 @@ descarga → extrae por página → indexa → busca → responde con cita
 - [Demo](#demo)
 - [En números](#en-números)
 - [Instalación](#instalación)
+- [Interfaz web](#interfaz-web)
+- [Herramientas sin modelo](#herramientas-sin-modelo)
 - [Modos de respuesta](#modos-de-respuesta)
 - [Cómo funciona](#cómo-funciona)
 - [Estructura del proyecto](#estructura-del-proyecto)
@@ -48,6 +50,12 @@ La dirección I²C de un sensor o el rango de alimentación de un chip están en
 ---
 
 ## Demo
+
+**Interfaz web**: cada cita abre su página del PDF al lado (`datasheetgpt web`)
+
+<img src="docs/images/web-preguntar.png" width="100%" alt="Interfaz web: pregunta sobre el BME280 y la página 33 del datasheet abierta al lado" />
+
+**Terminal**
 
 <img src="docs/images/ask-rp2040.png" width="100%" alt="Pregunta sobre los GPIO del RP2040 con su cita" />
 
@@ -72,7 +80,7 @@ Las imágenes muestran la salida real de cada comando, presentada con el estilo 
 | Páginas con texto | 1,608 |
 | Fragmentos | 4,903 |
 | Tiempo de indexado en CPU (laptop) | 14 min, incluida la descarga del modelo |
-| Pruebas automáticas | 27, sin red |
+| Pruebas automáticas | 54, sin red |
 | Preguntas de evaluación | 60 (52 con respuesta + 8 sin respuesta) |
 | Costo | $0 con `LLM_PROVIDER=none` u `ollama` |
 
@@ -93,6 +101,7 @@ copy .env.example .env            # macOS / Linux: cp .env.example .env
 datasheetgpt download             # baja los PDFs a data/pdfs/
 datasheetgpt ingest               # extrae, trocea e indexa en data/index/
 datasheetgpt ask "What is the operating voltage range of the INA219?"
+datasheetgpt web                  # interfaz en http://127.0.0.1:8000
 ```
 
 Los datasheets y el modelo de embeddings están en inglés, así que las preguntas funcionan mejor en inglés.
@@ -108,6 +117,49 @@ Estos sitios bloquean las descargas automáticas. Abre el enlace en el navegador
 | STM32F103 | [st.com](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf) | `stm32f103c8.pdf` |
 | MPU-6050 | [product.tdk.com](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6000-datasheet1.pdf) | `mpu-6000-datasheet1.pdf` |
 | DS18B20 | [analog.com](https://www.analog.com/media/en/technical-documentation/data-sheets/DS18B20.pdf) | `DS18B20.pdf` |
+
+---
+
+## Interfaz web
+
+```powershell
+datasheetgpt web                  # o: python -m datasheetgpt web --port 8000
+```
+
+Abre `http://127.0.0.1:8000`. Solo escucha en tu computadora (127.0.0.1) y funciona sin modelo: con `LLM_PROVIDER=none`, o con Gemini sin clave, muestra los fragmentos citados y un aviso.
+
+- **Preguntar**: los fragmentos llegan primero y, si hay modelo, la respuesta se escribe conforme llega (streaming NDJSON). Al final se marcan las citas verificadas y las inventadas.
+- **Visor de la página citada**: cada `[archivo p. N]` abre esa página al lado, renderizada con PyMuPDF, con botones para ir a la página anterior o siguiente y un enlace al PDF completo.
+- **Comparar, Registros y Calculadora**: las [herramientas sin modelo](#herramientas-sin-modelo).
+- API documentada en `http://127.0.0.1:8000/api/docs`.
+
+<img src="docs/images/web-comparar.png" width="100%" alt="Comparar el voltaje de alimentación del BME280, NEO-6M e INA219" />
+
+<img src="docs/images/web-registros.png" width="100%" alt="Registro de configuración del INA219 decodificado campo por campo, con la tabla del datasheet al lado" />
+
+<img src="docs/images/web-calculadora.png" width="100%" alt="Calculadora de resistencia para LED" />
+
+<img src="docs/images/web-movil.png" width="40%" alt="La interfaz en un teléfono" />
+
+---
+
+## Herramientas sin modelo
+
+Cálculos y consultas que no deben depender de un LLM: el resultado es exacto o sale de una tabla citada.
+
+| Comando | Qué hace |
+|---|---|
+| `datasheetgpt comparar "supply voltage range" BME280 INA219 NEO-6M` | La misma pregunta en el datasheet de cada componente, con el mejor fragmento y su cita |
+| `datasheetgpt registro INA219 0x00 0x399F` | Separa un valor de registro en sus campos, con la página de la tabla de cada uno. Por ahora: BME280 `0xF2`, `0xF4`, `0xF5` e INA219 `0x00` ([`data/registros.json`](data/registros.json)) |
+| `datasheetgpt calc ohm v=5 r=220` | Ley de Ohm: con dos de V, I y R calcula el tercero y la potencia |
+| `datasheetgpt calc divisor vin=12 r1=10k r2=4.7k` | Divisor de voltaje: Vout, corriente y potencia en cada resistencia |
+| `datasheetgpt calc led vs=5 vf=2 i=20m` | Resistencia para un LED y el valor comercial E12 igual o mayor |
+
+Los valores aceptan sufijos como en un esquemático: `4.7k`, `20m` (mili), `10u`, `1M`.
+
+<img src="docs/images/semana6-registro.png" width="100%" alt="Salida de datasheetgpt registro INA219 0x00 0x399F" />
+
+<img src="docs/images/semana6-calc.png" width="100%" alt="Salida de datasheetgpt calc led" />
 
 ---
 
@@ -169,6 +221,7 @@ flowchart LR
 ```
 datasheetgpt/
 ├── data/sources.json          componentes y URL oficiales
+├── data/registros.json        campos de registros con su página
 ├── docs/                      primeras pruebas e imágenes
 ├── src/datasheetgpt/
 │   ├── ingest.py              PDF → fragmentos con página
@@ -176,7 +229,10 @@ datasheetgpt/
 │   ├── search.py              búsqueda híbrida con RRF
 │   ├── answer.py              prompt y citas
 │   ├── llm.py                 none / ollama / gemini
-│   └── cli.py                 download, ingest, ask
+│   ├── tools.py               calculadora, registros y comparador
+│   ├── web.py                 API FastAPI e interfaz
+│   ├── static/index.html      la página
+│   └── cli.py                 download, ingest, ask, web, calc, registro, comparar
 └── tests/
 ```
 
@@ -232,9 +288,9 @@ Tres preguntas revisadas a mano: el fragmento correcto salió en el top 5 en las
 pytest -v
 ```
 
-Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la búsqueda híbrida, el formato de las citas, la configuración de proveedores y el formato del conjunto de evaluación. No usan red ni cargan modelos.
+Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la búsqueda híbrida, el formato de las citas, la configuración de proveedores, el formato del conjunto de evaluación, las herramientas (incluida una revisión de que cada tabla de registros cubre todas las combinaciones de bits) y la API web con un modelo falso. No usan red ni cargan modelos.
 
-<img src="docs/images/pr3-pytest.png" width="100%" alt="Salida de pytest" />
+<img src="docs/images/semana6-pytest.png" width="100%" alt="Salida de pytest" />
 
 ---
 
@@ -245,6 +301,8 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | `FALLÓ` al descargar | Baja ese PDF [a mano](#los-3-pdfs-que-se-bajan-a-mano) |
 | `No hay índice` | Corre `datasheetgpt ingest` |
 | `ingest` tarda mucho | Es normal en CPU; rehace el índice completo cada vez |
+| `Falta FastAPI` al correr `web` | `pip install -e ".[web]"` |
+| La primera pregunta en la web tarda ~10 s | Carga los modelos de embeddings y reranking una vez; las siguientes son más rápidas |
 | Windows bloquea `datasheetgpt.exe` | Usa `python -m datasheetgpt ...` ([detalle](#instalación)) |
 | `LLM_PROVIDER=gemini requiere GEMINI_API_KEY` | Agrega la clave en `.env` o usa `none` |
 | El modelo de Gemini ya no existe | Cambia `GEMINI_MODEL` en `.env` |
@@ -260,7 +318,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | 3 | Troceo: encabezados repetidos y tamaño de fragmento (sin mejora; ver resultados) | ✅ |
 | 4 | Reranking y filtro por componente: recall@1 35 % → 54 % | ✅ |
 | 5 | Calidad de respuesta: verificar citas, Ollama vs Gemini | ⬜ |
-| 6 | Interfaz web con citas que abren el PDF en su página | ⬜ |
+| 6 | Interfaz web con streaming, visor de la página citada y herramientas sin modelo | ✅ |
 | 7 | Más componentes, OCR e indexado incremental | ⬜ |
 | 8 | Docker, demo publicada y artículo | ⬜ |
 
@@ -270,7 +328,7 @@ Cada semana tiene su [issue](https://github.com/HugoDavidRS/datasheetgpt/issues)
 
 ## English
 
-DatasheetGPT is a small Retrieval-Augmented Generation pipeline for electronic component datasheets. It extracts PDFs page by page, indexes them with local ONNX embeddings plus BM25, fuses both rankings with Reciprocal Rank Fusion, and returns excerpts or answers cited as `[file p. N]`. No PyTorch, no vector database and no paid API required: the default `LLM_PROVIDER=none` mode prints the top cited excerpts. Ollama and Gemini are wired in but not yet tested against a live model.
+DatasheetGPT is a small Retrieval-Augmented Generation pipeline for electronic component datasheets. It extracts PDFs page by page, indexes them with local ONNX embeddings plus BM25, fuses both rankings with Reciprocal Rank Fusion, and returns excerpts or answers cited as `[file p. N]`. No PyTorch, no vector database and no paid API required: the default `LLM_PROVIDER=none` mode prints the top cited excerpts. Ollama and Gemini are wired in but not yet tested against a live model. `datasheetgpt web` serves a local FastAPI page that streams the answer and opens every citation on its PDF page; deterministic tools (component comparison, register decoder for BME280/INA219, Ohm/divider/LED calculator) work without any model.
 
 ```bash
 pip install -e ".[dev]"

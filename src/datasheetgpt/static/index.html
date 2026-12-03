@@ -7,122 +7,346 @@
 <style>
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5b6470; --line: #e2e5ea;
-    --accent: #0b6bcb; --accent-soft: #e6f0fb; --warn: #9a5b00; --warn-soft: #fff4e0; --bad: #b42318;
+    --accent: #0b6bcb; --accent-soft: #e6f0fb; --warn: #9a5b00; --warn-soft: #fff4e0; --bad: #b42318; --ok: #1a7f37;
     --chip: #eef1f5; --mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0f1216; --panel: #171b21; --text: #e6e9ee; --muted: #9aa4b2; --line: #2a3038;
-      --accent: #5aa9ff; --accent-soft: #13263b; --warn: #f0b45a; --warn-soft: #2b2112; --bad: #ff8a80; --chip: #222831;
+      --accent: #5aa9ff; --accent-soft: #13263b; --warn: #f0b45a; --warn-soft: #2b2112; --bad: #ff8a80; --ok: #56d364; --chip: #222831;
     }
   }
   * { box-sizing: border-box; }
+  a { color: var(--accent); }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
-  main { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
+  .layout { max-width: 1500px; margin: 0 auto; padding: 32px 16px 64px; display: grid; gap: 24px; }
+  .layout.with-pdf { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  @media (max-width: 1000px) { .layout.with-pdf { grid-template-columns: minmax(0, 1fr); } }
+  main { max-width: 900px; width: 100%; margin: 0 auto; }
   header h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
-  header p { margin: 4px 0 24px; color: var(--muted); }
+  header p { margin: 4px 0 16px; color: var(--muted); }
+  nav { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+  nav button { background: transparent; color: var(--muted); padding: 8px 14px; font-weight: 600; border-radius: 8px; }
+  nav button[aria-selected=true] { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
   form { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-  .row { display: flex; gap: 8px; }
-  input[type=text] { flex: 1; min-width: 0; padding: 12px 14px; font: inherit; color: inherit; background: var(--bg);
-    border: 1px solid var(--line); border-radius: 8px; }
-  input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  button { padding: 12px 18px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0;
-    border-radius: 8px; cursor: pointer; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  input[type=text], select { padding: 12px 14px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  input[type=text] { flex: 1; min-width: 0; }
+  .row input.short { flex: 0 1 140px; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { padding: 12px 18px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 8px; cursor: pointer; }
   button:disabled { opacity: .6; cursor: progress; }
   .opts { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; color: var(--muted); font-size: 14px; }
   .opts label { display: inline-flex; align-items: center; gap: 6px; }
+  .opts select { padding: 4px 8px; }
   .examples { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .examples a { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--chip); color: var(--text);
-    text-decoration: none; }
-  #status { margin: 20px 0 8px; color: var(--muted); min-height: 1.5em; }
+  .examples a { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--chip); color: var(--text); text-decoration: none; }
+  .hint { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+  .status { margin: 16px 0 8px; color: var(--muted); min-height: 1.5em; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 12px; }
   .answer { border-color: var(--accent); background: var(--accent-soft); white-space: pre-wrap; }
   .notice { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); font-size: 14px; }
   .bad { color: var(--bad); font-size: 14px; margin-top: 8px; }
+  .good { color: var(--ok); font-size: 14px; margin-top: 8px; }
   .hit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
   .n { font-weight: 700; color: var(--muted); }
-  .cite { font-family: var(--mono); font-size: 14px; color: var(--accent); }
+  a.cite { font-family: var(--mono); font-size: 14px; color: var(--accent); cursor: pointer; white-space: nowrap; }
   .comp { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--chip); }
   .score { margin-left: auto; font-size: 12px; color: var(--muted); font-family: var(--mono); }
-  .text { margin: 0; color: var(--text); font-size: 14px; }
+  .text { margin: 0; font-size: 14px; }
   details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.mono, .mono { font-family: var(--mono); }
+  .viewer { position: sticky; top: 16px; height: calc(100vh - 32px); display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .viewer-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .viewer-head .mono { color: var(--accent); }
+  .viewer-head a, .viewer-head button { margin-left: auto; }
+  .viewer-head button { background: transparent; color: var(--muted); padding: 4px 8px; margin-left: 0; }
+  .viewer-page { flex: 1; overflow: auto; background: #525659; padding: 12px; }
+  .viewer-page img { display: block; width: 100%; height: auto; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  @media (max-width: 1000px) { .viewer { position: static; height: 80vh; } }
   footer { margin-top: 32px; color: var(--muted); font-size: 13px; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
+<div class="layout" id="layout">
 <main>
   <header>
     <h1>DatasheetGPT</h1>
     <p>Pregunta a las hojas de datos y abre cada cita en su página del PDF.</p>
   </header>
 
-  <form id="f">
-    <div class="row">
-      <input id="q" type="text" aria-label="Pregunta" placeholder="What is the I2C address of the BME280 when SDO is connected to GND?" autocomplete="off" required minlength="3">
-      <button id="go" type="submit">Preguntar</button>
-    </div>
-    <div class="opts">
-      <label><input id="rerank" type="checkbox" checked> Reranker (más preciso, ~2 s)</label>
-      <label>Fragmentos <select id="k"><option>3</option><option selected>5</option><option>8</option></select></label>
-    </div>
-    <div class="examples" aria-label="Ejemplos">
-      <a href="?q=How+many+GPIO+pins+does+the+RP2040+have%3F">GPIO del RP2040</a>
-      <a href="?q=What+is+the+operating+voltage+range+of+the+INA219%3F">Voltaje del INA219</a>
-      <a href="?q=What+is+the+cold+start+time-to-first-fix+of+the+NEO-6M%3F">Cold start del NEO-6M</a>
-    </div>
-  </form>
+  <nav role="tablist" aria-label="Secciones">
+    <button role="tab" aria-selected="true" aria-controls="tab-ask" data-tab="ask">Preguntar</button>
+    <button role="tab" aria-selected="false" aria-controls="tab-cmp" data-tab="cmp">Comparar</button>
+    <button role="tab" aria-selected="false" aria-controls="tab-reg" data-tab="reg">Registros</button>
+    <button role="tab" aria-selected="false" aria-controls="tab-calc" data-tab="calc">Calculadora</button>
+  </nav>
 
-  <div id="status" role="status" aria-live="polite"></div>
-  <section id="out"></section>
+  <section id="tab-ask" role="tabpanel">
+    <form id="f-ask">
+      <div class="row">
+        <input id="q" type="text" aria-label="Pregunta" placeholder="What is the I2C address of the BME280 when SDO is connected to GND?" autocomplete="off" required minlength="3" maxlength="500">
+        <button type="submit">Preguntar</button>
+      </div>
+      <div class="opts">
+        <label><input id="rerank" type="checkbox" checked> Reranker (más preciso, ~2 s)</label>
+        <label>Fragmentos <select id="k"><option>3</option><option selected>5</option><option>8</option></select></label>
+      </div>
+      <div class="examples" aria-label="Ejemplos">
+        <a href="?q=How+many+GPIO+pins+does+the+RP2040+have%3F">GPIO del RP2040</a>
+        <a href="?q=What+is+the+operating+voltage+range+of+the+INA219%3F">Voltaje del INA219</a>
+        <a href="?q=What+is+the+cold+start+time-to-first-fix+of+the+NEO-6M%3F">Cold start del NEO-6M</a>
+      </div>
+    </form>
+    <div class="status" role="status" aria-live="polite"></div>
+    <div class="out"></div>
+  </section>
+
+  <section id="tab-cmp" role="tabpanel" hidden>
+    <form id="f-cmp">
+      <div class="row">
+        <input id="cq" type="text" aria-label="Pregunta para cada componente" value="supply voltage range" required minlength="3" maxlength="500">
+        <button type="submit">Comparar</button>
+      </div>
+      <div class="opts" id="cmp-comps" aria-label="Componentes"></div>
+      <p class="hint">Busca la misma pregunta en el datasheet de cada componente (de 2 a 5) y muestra el mejor fragmento de cada uno.</p>
+    </form>
+    <div class="status" role="status" aria-live="polite"></div>
+    <div class="out"></div>
+  </section>
+
+  <section id="tab-reg" role="tabpanel" hidden>
+    <form id="f-reg">
+      <div class="row">
+        <select id="reg" aria-label="Registro"></select>
+        <input id="rv" class="short" type="text" aria-label="Valor leído" value="0x399F" required maxlength="20">
+        <button type="submit">Decodificar</button>
+      </div>
+      <p class="hint">Valor en hexadecimal (0x27), binario (0b00100111) o decimal. Cada campo cita la tabla del datasheet; sin modelo, nada se inventa.</p>
+    </form>
+    <div class="status" role="status" aria-live="polite"></div>
+    <div class="out"></div>
+  </section>
+
+  <section id="tab-calc" role="tabpanel" hidden>
+    <form id="f-calc">
+      <div class="row">
+        <select id="ct" aria-label="Cálculo">
+          <option value="ohm">Ley de Ohm (da dos de V, I, R)</option>
+          <option value="divisor">Divisor de voltaje</option>
+          <option value="led">Resistencia para LED</option>
+        </select>
+        <button type="submit">Calcular</button>
+      </div>
+      <div class="row" id="calc-fields" style="margin-top:8px"></div>
+      <p class="hint">Acepta sufijos como en un esquemático: 4.7k, 20m (mili), 10u, 1M.</p>
+    </form>
+    <div class="status" role="status" aria-live="polite"></div>
+    <div class="out"></div>
+  </section>
 
   <footer>Los PDFs son de sus fabricantes y solo se leen desde tu computadora. Código: <a href="https://github.com/HugoDavidRS/datasheetgpt">github.com/HugoDavidRS/datasheetgpt</a></footer>
 </main>
 
+<aside class="viewer" id="viewer" hidden aria-label="Visor de PDF">
+  <div class="viewer-head">
+    <button id="viewer-prev" type="button" aria-label="Página anterior">‹</button>
+    <span class="mono" id="viewer-title"></span>
+    <button id="viewer-next" type="button" aria-label="Página siguiente">›</button>
+    <a id="viewer-open" target="_blank" rel="noopener">Abrir el PDF</a>
+    <button id="viewer-close" type="button" aria-label="Cerrar visor">✕</button>
+  </div>
+  <div class="viewer-page"><img id="viewer-img" alt=""></div>
+</aside>
+</div>
+
 <script>
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const pdfLink = (file, page, label) => { const a = el("a", "cite", label); a.href = `/pdf/${encodeURIComponent(file)}#page=${page}`; a.target = "_blank"; a.rel = "noopener"; return a; };
+const panel = (name) => { const s = $(`tab-${name}`); return { status: s.querySelector(".status"), out: s.querySelector(".out"), btn: s.querySelector("button[type=submit]") }; };
 
-async function ask(question) {
-  $("go").disabled = true; $("out").replaceChildren(); $("status").textContent = "Buscando…";
+// ---- visor de PDF: abre la página citada al lado (o debajo en pantallas angostas)
+let viewing = null;
+function showPdf(file, page) {
+  if (page < 1) return;
+  viewing = { file, page };
+  const f = encodeURIComponent(file);
+  $("viewer-img").onerror = () => { $("viewer-title").textContent = `[${file} p. ${page}] no disponible`; };
+  $("viewer-img").src = `/pdf/${f}/${page}.png`;
+  $("viewer-img").alt = `Página ${page} de ${file}`;
+  $("viewer-open").href = `/pdf/${f}#page=${page}`;
+  $("viewer-title").textContent = `[${file} p. ${page}]`;
+  $("viewer").hidden = false;
+  $("layout").classList.add("with-pdf");
+  if (window.matchMedia("(max-width: 1000px)").matches) $("viewer").scrollIntoView({ behavior: "smooth" });
+}
+$("viewer-prev").addEventListener("click", () => showPdf(viewing.file, viewing.page - 1));
+$("viewer-next").addEventListener("click", () => showPdf(viewing.file, viewing.page + 1));
+$("viewer-close").addEventListener("click", () => { $("viewer").hidden = true; $("layout").classList.remove("with-pdf"); });
+const pdfLink = (h) => {
+  const a = el("a", "cite", h.cita); a.href = `/pdf/${encodeURIComponent(h.file)}#page=${h.page}`;
+  a.addEventListener("click", (e) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); showPdf(h.file, h.page, h.cita); });
+  return a;
+};
+
+function hitCard(h, n) {
+  const card = el("article", "card");
+  const head = el("div", "hit-head");
+  if (n) head.append(el("span", "n", `${n}.`));
+  head.append(pdfLink(h), el("span", "comp", h.component), el("span", "score", `score ${h.score}`));
+  const short = h.text.length > 320 ? h.text.slice(0, 320) + "…" : h.text;
+  card.append(head, el("p", "text", short));
+  if (h.text.length > 320) { const d = el("details"); d.append(el("summary", null, "Ver fragmento completo"), el("p", "text", h.text)); card.append(d); }
+  return card;
+}
+
+async function run(name, fn) {
+  const p = panel(name);
+  p.btn.disabled = true; p.out.replaceChildren(); p.status.textContent = "Trabajando…";
   const t0 = performance.now();
-  try {
+  try { await fn(p); p.status.textContent += ` (${((performance.now() - t0) / 1000).toFixed(1)} s)`; }
+  catch (e) { p.status.textContent = `Error: ${e.message}`; }
+  finally { p.btn.disabled = false; }
+}
+
+async function postJson(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${r.status}`);
+  return data;
+}
+
+// ---- preguntar: la respuesta llega en NDJSON (fragmentos, texto en trozos y citas verificadas)
+async function ask(question) {
+  await run("ask", async (p) => {
+    p.status.textContent = "Buscando…";
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, k: Number($("k").value), rerank: $("rerank").checked }) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const data = await r.json();
-    render(data);
-    $("status").textContent = `${data.hits.length} fragmentos en ${((performance.now() - t0) / 1000).toFixed(1)} s`;
-  } catch (e) {
-    $("status").textContent = `Error: ${e.message}`;
-  } finally { $("go").disabled = false; }
-}
-
-function render(data) {
-  const out = $("out");
-  if (data.answer) {
-    const card = el("div", "card answer", data.answer);
-    out.append(card);
-    if (data.invalid_citations.length) out.append(el("div", "bad", "Citas que no corresponden a ningún fragmento: " + data.invalid_citations.join(", ")));
-  }
-  if (data.notice) out.append(el("div", "card notice", data.notice));
-  data.hits.forEach((h, i) => {
-    const card = el("article", "card");
-    const head = el("div", "hit-head");
-    head.append(el("span", "n", `${i + 1}.`), pdfLink(h.file, h.page, h.cita), el("span", "comp", h.component), el("span", "score", `score ${h.score}`));
-    const short = h.text.length > 320 ? h.text.slice(0, 320) + "…" : h.text;
-    card.append(head, el("p", "text", short));
-    if (h.text.length > 320) { const d = el("details"); d.append(el("summary", null, "Ver fragmento completo"), el("p", "text", h.text)); card.append(d); }
-    out.append(card);
+    const answer = el("div", "card answer"); const hits = el("div");
+    p.out.append(hits);
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "", count = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const e = JSON.parse(buf.slice(0, nl)); buf = buf.slice(nl + 1);
+        if (e.type === "hits") { count = e.hits.length; e.hits.forEach((h, i) => hits.append(hitCard(h, i + 1))); p.status.textContent = "Redactando…"; }
+        else if (e.type === "token") { if (!answer.isConnected) p.out.prepend(answer); answer.textContent += e.text; }
+        else if (e.type === "notice") p.out.insertBefore(el("div", "card notice", e.text), hits);
+        else if (e.type === "done") {
+          if (e.valid_citations.length) answer.after(el("div", "good", "Citas verificadas: " + e.valid_citations.join(", ")));
+          if (e.invalid_citations.length) answer.after(el("div", "bad", "Citas que no corresponden a ningún fragmento: " + e.invalid_citations.join(", ")));
+        }
+      }
+    }
+    p.status.textContent = `${count} fragmentos`;
   });
 }
-
-$("f").addEventListener("submit", (e) => {
+$("f-ask").addEventListener("submit", (e) => {
   e.preventDefault();
   const q = $("q").value.trim();
   history.replaceState(null, "", `?q=${encodeURIComponent(q)}`);
   ask(q);
 });
+
+// ---- comparar
+const COMPONENTS = ["ESP32-S3", "RP2040", "BME280", "NEO-6M", "SX1276", "INA219", "ATmega328P"];
+for (const c of COMPONENTS) {
+  const l = el("label"); const cb = el("input"); cb.type = "checkbox"; cb.value = c; cb.checked = ["BME280", "INA219", "NEO-6M"].includes(c);
+  l.append(cb, c); $("cmp-comps").append(l);
+}
+$("f-cmp").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const componentes = [...$("cmp-comps").querySelectorAll("input:checked")].map((cb) => cb.value);
+  run("cmp", async (p) => {
+    if (componentes.length < 2 || componentes.length > 5) throw new Error("elige de 2 a 5 componentes");
+    p.status.textContent = "Buscando en cada datasheet…";
+    const rows = await postJson("/api/comparar", { question: $("cq").value.trim(), componentes });
+    for (const r of rows) {
+      if (r.hit) p.out.append(hitCard(r.hit));
+      else p.out.append(el("div", "card notice", `${r.componente}: no está en el índice`));
+    }
+    p.status.textContent = `${rows.length} componentes`;
+  });
+});
+
+// ---- registros
+fetch("/api/registros").then((r) => r.json()).then((regs) => {
+  for (const [comp, list] of Object.entries(regs)) for (const [addr, name] of Object.entries(list)) {
+    const o = el("option", null, `${comp} ${addr} ${name}`); o.value = `${comp}|${addr}`; $("reg").append(o);
+  }
+  $("reg").value = "INA219|0x00";
+});
+$("f-reg").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const [componente, registro] = $("reg").value.split("|");
+  run("reg", async (p) => {
+    const d = await postJson("/api/registro", { componente, registro, valor: $("rv").value.trim() });
+    p.status.textContent = `${d.componente} ${d.registro} (${d.nombre}) = ${d.valor} = 0b${d.binario}`;
+    const t = el("table"); const head = t.insertRow();
+    for (const h of ["Campo", "Bits", "Valor", "Significado", "Fuente"]) head.append(el("th", null, h));
+    for (const f of d.campos) {
+      const row = t.insertRow();
+      row.insertCell().append(el("strong", null, f.campo), el("div", "hint", f.descripcion));
+      row.insertCell().append(el("span", "mono", f.bits));
+      row.insertCell().append(el("span", "mono", f.valor));
+      row.insertCell().textContent = f.significado;
+      const m = f.cita.match(/^\[(.+) p\. (\d+)\]$/);
+      row.insertCell().append(pdfLink({ cita: f.cita, file: m[1], page: Number(m[2]) }));
+    }
+    const card = el("div", "card table-wrap"); card.append(t); p.out.append(card);
+  });
+});
+
+// ---- calculadora
+const CALC = {
+  ohm: [["v", "V (volts)", "5"], ["i", "I (amperes)", ""], ["r", "R (ohms)", "220"]],
+  divisor: [["vin", "Vin (V)", "12"], ["r1", "R1 arriba (Ω)", "10k"], ["r2", "R2 a tierra (Ω)", "4.7k"]],
+  led: [["vs", "Fuente (V)", "5"], ["vf", "Vf del LED (V)", "2"], ["i", "Corriente (A)", "20m"]],
+};
+const UNITS = { v: "V", i: "A", r: "Ω", p: "W", vout: "V", p_r1: "W", p_r2: "W", r_e12: "Ω", i_e12: "A" };
+const SUFFIX = { p: 1e-12, n: 1e-9, u: 1e-6, "µ": 1e-6, m: 1e-3, k: 1e3, M: 1e6 };
+const parseValue = (s) => { s = s.trim(); const k = SUFFIX[s.slice(-1)]; const n = Number(k ? s.slice(0, -1) : s); if (s === "" || Number.isNaN(n)) return null; return k ? n * k : n; };
+function drawCalcFields() {
+  $("calc-fields").replaceChildren();
+  for (const [name, label, value] of CALC[$("ct").value]) {
+    const i = el("input", "short"); i.type = "text"; i.name = name; i.placeholder = label; i.value = value; i.setAttribute("aria-label", label);
+    $("calc-fields").append(i);
+  }
+}
+$("ct").addEventListener("change", drawCalcFields); drawCalcFields();
+$("f-calc").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const valores = {};
+  for (const i of $("calc-fields").querySelectorAll("input")) {
+    const v = parseValue(i.value);
+    if (v !== null) valores[i.name] = v;
+  }
+  run("calc", async (p) => {
+    const d = await postJson("/api/calc", { tipo: $("ct").value, valores });
+    const t = el("table");
+    for (const [k, v] of Object.entries(d)) { const row = t.insertRow(); row.append(el("th", null, k)); row.insertCell().append(el("span", "mono", `${Number(v.toPrecision(6))} ${UNITS[k] || ""}`)); }
+    const card = el("div", "card"); card.append(t); p.out.append(card);
+    p.status.textContent = "Resultado";
+  });
+});
+
+// ---- pestañas
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("[role=tabpanel]").forEach((s) => { s.hidden = s.id !== `tab-${b.dataset.tab}`; });
+}));
+
 const initial = new URLSearchParams(location.search).get("q");
 if (initial) { $("q").value = initial; ask(initial); }
 </script>
