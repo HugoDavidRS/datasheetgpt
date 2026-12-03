@@ -3,6 +3,21 @@
 Todos los cambios importantes del proyecto, de la versión más nueva a la más antigua.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Versionado Semántico](https://semver.org/lang/es/).
 
+## [0.3.0]
+
+Semana 3: experimentos de troceo.
+
+### Añadido
+- `ingest --size` y `--overlap` para elegir el tamaño de los fragmentos.
+- `ingest --quitar-encabezados` (experimental): quita líneas que se repiten en al menos el 60 % de las páginas.
+- `python -m datasheetgpt` funciona igual que el comando `datasheetgpt`, útil si Windows bloquea el `.exe` sin firma.
+- `docs/resultados/semana-3.md` con 6 configuraciones medidas con las mismas 60 preguntas.
+
+### Resultados
+- Ninguna variante del troceo mejora la línea base (recall@5 híbrido 56–63 % contra 62 %; recall@1 baja de 35 % a 23–29 %).
+- Solo embeddings se mantiene en 73–75 % de recall@5: el problema está en la fusión con BM25.
+- Sin cambios en el comportamiento por defecto.
+
 ## [0.2.0]
 
 Semana 2: conjunto de evaluación y línea base.
