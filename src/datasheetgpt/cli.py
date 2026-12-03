@@ -125,6 +125,58 @@ def cmd_web(args) -> int:
     return 0
 
 
+SUFFIX = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6}
+
+
+def parse_value(text: str) -> float:
+    """Acepta 4.7k, 20m (mili), 10u o 1M, como se escriben en un esquemático."""
+    if text[-1:] in SUFFIX:
+        return float(text[:-1]) * SUFFIX[text[-1]]
+    return float(text)
+
+
+def cmd_calc(args) -> int:
+    from . import tools
+
+    fn = {"ohm": tools.ohm, "divisor": tools.divider, "led": tools.led_resistor}[args.tipo]
+    try:
+        kwargs = {k: parse_value(v) for k, v in (pair.split("=", 1) for pair in args.valores)}
+        out = fn(**kwargs)
+    except (ValueError, TypeError) as e:
+        print(f"Error: {e}. Ejemplos: calc ohm v=5 r=220 | calc divisor vin=12 r1=10k r2=4.7k | calc led vs=5 vf=2 i=20m")
+        return 1
+    for k, v in out.items():
+        print(f"  {k:<6} {v:.6g}")
+    return 0
+
+
+def cmd_register(args) -> int:
+    from .tools import decode_register
+
+    try:
+        out = decode_register(args.componente, args.registro, int(args.valor, 0))
+    except ValueError as e:
+        print(f"Error: {e}")
+        return 1
+    print(f"{out['componente']} {out['registro']} ({out['nombre']}) = {out['valor']} = 0b{out['binario']}  {out['cita']}\n")
+    for f in out["campos"]:
+        print(f"  {f['campo']:<9}{f['bits']:<8}{f['valor']:<6}{f['significado']:<26}{f['descripcion']}  {f['cita']}")
+    return 0
+
+
+def cmd_compare(args) -> int:
+    from .answer import citation
+    from .index import Index
+    from .search import Reranker
+    from .tools import compare
+
+    reranker = None if args.sin_rerank else Reranker()
+    for row in compare(args.question, args.componentes, Index(INDEX_DIR), reranker):
+        hit = row["hit"]
+        print(f"\n{row['componente']}: " + (f"{citation(hit)}\n   {hit['text'][:400]}" if hit else "no está en el índice"))
+    return 0
+
+
 def main(argv=None) -> int:
     load_dotenv(ROOT / ".env")
     if hasattr(sys.stdout, "reconfigure"):
@@ -149,6 +201,20 @@ def main(argv=None) -> int:
     er.add_argument("--out", type=Path, default=ROOT / "docs" / "resultados" / "respuestas.md")
     er.add_argument("--limite", type=int, default=None, help="solo las primeras N preguntas (útil con límites de cuota)")
     er.set_defaults(fn=cmd_eval_answers)
+    ca = sub.add_parser("calc", help="calculadora: ohm, divisor de voltaje o resistencia para LED")
+    ca.add_argument("tipo", choices=["ohm", "divisor", "led"])
+    ca.add_argument("valores", nargs="+", help="nombre=valor, p. ej. v=5 r=220 o r1=10k")
+    ca.set_defaults(fn=cmd_calc)
+    rg = sub.add_parser("registro", help="decodifica un registro campo por campo (BME280, INA219)")
+    rg.add_argument("componente")
+    rg.add_argument("registro", help="dirección, p. ej. 0xF4")
+    rg.add_argument("valor", help="valor leído: 0x37, 55 o 0b00110111")
+    rg.set_defaults(fn=cmd_register)
+    co = sub.add_parser("comparar", help="la misma pregunta en el datasheet de cada componente")
+    co.add_argument("question")
+    co.add_argument("componentes", nargs="+")
+    co.add_argument("--sin-rerank", action="store_true")
+    co.set_defaults(fn=cmd_compare)
     web = sub.add_parser("web", help="interfaz web local en http://127.0.0.1:8000")
     web.add_argument("--port", type=int, default=8000)
     web.set_defaults(fn=cmd_web)

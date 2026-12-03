@@ -1,0 +1,59 @@
+{
+  "BME280": {
+    "0xF2": {
+      "nombre": "ctrl_hum", "bits": 8, "cita": "[bst-bme280-ds002.pdf p. 28]",
+      "campos": [
+        {"nombre": "osrs_h", "msb": 2, "lsb": 0, "descripcion": "Sobremuestreo de humedad",
+         "valores": {"000": "omitido (salida 0x8000)", "001": "x1", "010": "x2", "011": "x4", "100": "x8", "101": "x16", "110": "x16", "111": "x16"}}
+      ]
+    },
+    "0xF4": {
+      "nombre": "ctrl_meas", "bits": 8, "cita": "[bst-bme280-ds002.pdf p. 29]",
+      "campos": [
+        {"nombre": "osrs_t", "msb": 7, "lsb": 5, "descripcion": "Sobremuestreo de temperatura",
+         "valores": {"000": "omitido (salida 0x80000)", "001": "x1", "010": "x2", "011": "x4", "100": "x8", "101": "x16", "110": "x16", "111": "x16"}},
+        {"nombre": "osrs_p", "msb": 4, "lsb": 2, "descripcion": "Sobremuestreo de presión",
+         "valores": {"000": "omitido (salida 0x80000)", "001": "x1", "010": "x2", "011": "x4", "100": "x8", "101": "x16", "110": "x16", "111": "x16"}},
+        {"nombre": "mode", "msb": 1, "lsb": 0, "descripcion": "Modo del sensor",
+         "valores": {"00": "sleep", "01": "forced", "10": "forced", "11": "normal"}}
+      ]
+    },
+    "0xF5": {
+      "nombre": "config", "bits": 8, "cita": "[bst-bme280-ds002.pdf p. 30]",
+      "campos": [
+        {"nombre": "t_sb", "msb": 7, "lsb": 5, "descripcion": "Espera entre mediciones en modo normal",
+         "valores": {"000": "0.5 ms", "001": "62.5 ms", "010": "125 ms", "011": "250 ms", "100": "500 ms", "101": "1000 ms", "110": "10 ms", "111": "20 ms"}},
+        {"nombre": "filter", "msb": 4, "lsb": 2, "descripcion": "Coeficiente del filtro IIR",
+         "valores": {"000": "apagado", "001": "2", "010": "4", "011": "8", "100": "16", "101": "16", "110": "16", "111": "16"}},
+        {"nombre": "spi3w_en", "msb": 0, "lsb": 0, "descripcion": "SPI de 3 hilos",
+         "valores": {"0": "desactivado", "1": "activado"}}
+      ]
+    }
+  },
+  "INA219": {
+    "0x00": {
+      "nombre": "Configuration", "bits": 16, "cita": "[ina219.pdf p. 19]",
+      "campos": [
+        {"nombre": "RST", "msb": 15, "lsb": 15, "descripcion": "Reinicio (se limpia solo)",
+         "valores": {"0": "normal", "1": "reinicia todos los registros"}},
+        {"nombre": "BRNG", "msb": 13, "lsb": 13, "descripcion": "Rango del voltaje de bus",
+         "valores": {"0": "16 V FSR", "1": "32 V FSR"}},
+        {"nombre": "PG", "msb": 12, "lsb": 11, "descripcion": "Ganancia del PGA (solo shunt)",
+         "valores": {"00": "/1, ±40 mV", "01": "/2, ±80 mV", "10": "/4, ±160 mV", "11": "/8, ±320 mV"}},
+        {"nombre": "BADC", "cita": "[ina219.pdf p. 20]", "msb": 10, "lsb": 7, "descripcion": "Resolución o promedio del ADC de bus",
+         "valores": {"0000": "9 bit, 84 µs", "0100": "9 bit, 84 µs", "0001": "10 bit, 148 µs", "0101": "10 bit, 148 µs",
+                     "0010": "11 bit, 276 µs", "0110": "11 bit, 276 µs", "0011": "12 bit, 532 µs", "0111": "12 bit, 532 µs",
+                     "1000": "12 bit, 532 µs", "1001": "2 muestras, 1.06 ms", "1010": "4 muestras, 2.13 ms", "1011": "8 muestras, 4.26 ms",
+                     "1100": "16 muestras, 8.51 ms", "1101": "32 muestras, 17.02 ms", "1110": "64 muestras, 34.05 ms", "1111": "128 muestras, 68.10 ms"}},
+        {"nombre": "SADC", "cita": "[ina219.pdf p. 20]", "msb": 6, "lsb": 3, "descripcion": "Resolución o promedio del ADC de shunt",
+         "valores": {"0000": "9 bit, 84 µs", "0100": "9 bit, 84 µs", "0001": "10 bit, 148 µs", "0101": "10 bit, 148 µs",
+                     "0010": "11 bit, 276 µs", "0110": "11 bit, 276 µs", "0011": "12 bit, 532 µs", "0111": "12 bit, 532 µs",
+                     "1000": "12 bit, 532 µs", "1001": "2 muestras, 1.06 ms", "1010": "4 muestras, 2.13 ms", "1011": "8 muestras, 4.26 ms",
+                     "1100": "16 muestras, 8.51 ms", "1101": "32 muestras, 17.02 ms", "1110": "64 muestras, 34.05 ms", "1111": "128 muestras, 68.10 ms"}},
+        {"nombre": "MODE", "cita": "[ina219.pdf p. 20]", "msb": 2, "lsb": 0, "descripcion": "Modo de operación",
+         "valores": {"000": "apagado", "001": "shunt, por disparo", "010": "bus, por disparo", "011": "shunt y bus, por disparo",
+                     "100": "ADC apagado", "101": "shunt, continuo", "110": "bus, continuo", "111": "shunt y bus, continuo"}}
+      ]
+    }
+  }
+}
