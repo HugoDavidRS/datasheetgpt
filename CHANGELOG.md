@@ -5,6 +5,19 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Sin publicar]
 
+## [0.7.0]
+
+Semana 7, primera parte: robustez de la interfaz web, sin depender del modelo. Indexado incremental, OCR y más datasheets siguen pendientes en el issue #11.
+
+### Añadido
+- Límite de consultas por IP (20 por minuto, `WEB_LIMITE_POR_MINUTO`) en `/api/ask` y `/api/comparar`, con 429 y `Retry-After`.
+- Caché en memoria de búsquedas (256) y respuestas del modelo (128); las preguntas se comparan con espacios normalizados.
+- Protección básica contra inyección de instrucciones: datos entre etiquetas `<excerpts>`/`<question>` que no se pueden cerrar desde el texto, regla en el prompt y detección de frases típicas en inglés y español que evita llamar al modelo (web y `ask`).
+- Registro de latencia en `data/logs/latencia.jsonl` (sin guardar la pregunta) y `datasheetgpt latencia` con mediana y p95.
+
+### Cambiado
+- El prompt usa etiquetas `<excerpts>` y `<question>` en lugar de texto libre. 66 pruebas.
+
 ## [0.6.0]
 
 Semana 6: interfaz web y herramientas sin modelo. Incluye las herramientas de la semana 5, que sigue abierta hasta medir respuestas con un modelo real.

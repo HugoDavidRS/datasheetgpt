@@ -228,7 +228,7 @@ async function ask(question) {
     p.status.textContent = "Buscando…";
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, k: Number($("k").value), rerank: $("rerank").checked }) });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(typeof d.detail === "string" ? d.detail : `HTTP ${r.status}`); }
     const answer = el("div", "card answer"); const hits = el("div");
     p.out.append(hits);
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
