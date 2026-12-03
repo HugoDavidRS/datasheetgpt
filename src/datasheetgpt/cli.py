@@ -89,6 +89,31 @@ def cmd_eval(args) -> int:
     return 0
 
 
+def cmd_eval_answers(args) -> int:
+    import os
+
+    from .answer import generate
+    from .evaluate import answers_report, load_questions, run_answers
+    from .index import Index
+    from .llm import get_client
+    from .search import Reranker
+
+    provider = get_client()  # sale con un mensaje claro si falta configuración
+    if provider is None:
+        print("eval-respuestas necesita un modelo: pon LLM_PROVIDER=ollama o gemini en .env")
+        return 1
+    present = {p.name for p in PDF_DIR.glob("*.pdf")}
+    questions = [q for q in load_questions(EVAL_FILE) if q["archivo"] in present][: args.limite]
+    kwargs = {"mode": "hibrida", "filter_component": True, "reranker": Reranker()}
+    rows = run_answers(questions, Index(INDEX_DIR), generate, kwargs)
+    md = answers_report(rows, os.getenv("LLM_PROVIDER", "none"), provider[1])
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(md, encoding="utf-8")
+    print(md)
+    print(f"Guardado en {args.out}")
+    return 0
+
+
 def main(argv=None) -> int:
     load_dotenv(ROOT / ".env")
     if hasattr(sys.stdout, "reconfigure"):
@@ -109,6 +134,10 @@ def main(argv=None) -> int:
     ev = sub.add_parser("eval", help="mide recall@1, recall@5 y MRR de la búsqueda")
     ev.add_argument("--out", type=Path, default=ROOT / "docs" / "resultados" / "eval.md")
     ev.set_defaults(fn=cmd_eval)
+    er = sub.add_parser("eval-respuestas", help="evalúa las respuestas del modelo (necesita Ollama o Gemini)")
+    er.add_argument("--out", type=Path, default=ROOT / "docs" / "resultados" / "respuestas.md")
+    er.add_argument("--limite", type=int, default=None, help="solo las primeras N preguntas (útil con límites de cuota)")
+    er.set_defaults(fn=cmd_eval_answers)
     args = p.parse_args(argv)
     return args.fn(args)
 

@@ -36,3 +36,23 @@ def test_bad_config_exits_with_message(monkeypatch, provider):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with pytest.raises(SystemExit):
         llm.get_client()
+
+
+def test_check_citations_flags_invented_pages():
+    from datasheetgpt.answer import check_citations
+    text = "0x76 [bme280.pdf p. 32] and also [bme280.pdf p. 99] [other.pdf p. 1]"
+    assert check_citations(text, [HIT]) == {"validas": ["[bme280.pdf p. 32]"],
+                                             "invalidas": ["[bme280.pdf p. 99]", "[other.pdf p. 1]"]}
+
+
+def test_answer_warns_about_invented_citations(monkeypatch):
+    monkeypatch.setattr(llm, "get_client", lambda: (None, "fake"))
+    monkeypatch.setattr(llm, "complete", lambda *a: "0x77 [bme280.pdf p. 5]")
+    out = answer("I2C address?", [HIT])
+    assert "Fuentes" not in out and "Aviso" in out and "[bme280.pdf p. 5]" in out
+
+
+def test_refusal_detection():
+    from datasheetgpt.answer import is_refusal
+    assert is_refusal(f"{NOT_FOUND}.") and is_refusal("no lo encontré en el datasheet")
+    assert not is_refusal("The address is 0x76 [bme280.pdf p. 32]")

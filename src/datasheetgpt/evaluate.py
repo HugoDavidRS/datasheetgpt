@@ -146,3 +146,73 @@ def report(questions: list[dict], result: dict, today: datetime.date | None = No
     lines += ["", "Las preguntas sin respuesta en los PDFs no cuentan para estas métricas: la búsqueda siempre devuelve algo. "
               "Se usarán en la semana 5 para comprobar que el modelo responde \"No lo encontré en el datasheet\".", ""]
     return "\n".join(lines)
+
+
+def contains_expected(text: str, expected: str) -> bool:
+    """Heurística: la respuesta menciona los números (o, si no hay, las palabras) de la respuesta esperada."""
+    norm = lambda s: s.lower().replace(",", "").replace("–", "-")
+    t, e = norm(text), norm(expected)
+    numbers = re.findall(r"0x[0-9a-f]+|\d+(?:\.\d+)?", e)
+    if numbers:
+        return all(re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", t) for n in numbers)
+    words = [w for w in re.findall(r"[a-z]+", e) if len(w) > 3]
+    return all(w in t for w in words)
+
+
+def run_answers(questions: list[dict], idx, generate, search_kwargs: dict, top_k: int = 5) -> list[dict]:
+    """Responde cada pregunta con el modelo y guarda lo necesario para el reporte."""
+    import time
+
+    from .answer import check_citations, is_refusal
+    from .search import search
+
+    rows = []
+    for q in questions:
+        hits = search(q["pregunta"], idx, top_k=top_k, **search_kwargs)
+        start = time.perf_counter()
+        text = generate(q["pregunta"], hits)
+        cites = check_citations(text, hits)
+        rows.append({
+            "id": q["id"], "componente": q["componente"], "pregunta": q["pregunta"],
+            "esperada": q["respuesta"], "en_pdf": q["respuesta"] is not None,
+            "respuesta": text, "rechazo": is_refusal(text),
+            "correcta": q["respuesta"] is not None and contains_expected(text, q["respuesta"]),
+            "citas_validas": len(cites["validas"]), "citas_invalidas": cites["invalidas"],
+            "segundos": time.perf_counter() - start,
+        })
+    return rows
+
+
+def answers_report(rows: list[dict], provider: str, model: str, today: datetime.date | None = None) -> str:
+    today = today or datetime.date.today()
+    yes = [r for r in rows if r["en_pdf"]]
+    no = [r for r in rows if not r["en_pdf"]]
+    pct = lambda n, d: f"{n / d * 100:.0f} %" if d else "-"
+    correct = sum(r["correcta"] for r in yes)
+    cited_ok = sum(r["correcta"] and r["citas_validas"] > 0 and not r["citas_invalidas"] for r in yes)
+    lines = [
+        "# Evaluación de las respuestas",
+        "",
+        f"Fecha: {today.isoformat()} · modelo: `{provider}` / `{model}` · {len(rows)} preguntas.",
+        "",
+        "«Correcta» es una heurística: la respuesta menciona los números (o las palabras clave) de la respuesta esperada.",
+        "",
+        "| Métrica | Valor |",
+        "|---|:---:|",
+        f"| Respuestas correctas (preguntas con respuesta en el PDF) | {pct(correct, len(yes))} ({correct}/{len(yes)}) |",
+        f"| Correctas y con al menos una cita válida, sin citas inventadas | {pct(cited_ok, len(yes))} ({cited_ok}/{len(yes)}) |",
+        f"| Dijo «No lo encontré» cuando sí estaba | {pct(sum(r['rechazo'] for r in yes), len(yes))} |",
+        f"| Dijo «No lo encontré» cuando no estaba (rechazo correcto) | {pct(sum(r['rechazo'] for r in no), len(no))} ({sum(r['rechazo'] for r in no)}/{len(no)}) |",
+        f"| Respuestas con citas inventadas | {pct(sum(bool(r['citas_invalidas']) for r in rows), len(rows))} |",
+        f"| Segundos por respuesta (promedio) | {sum(r['segundos'] for r in rows) / max(len(rows), 1):.1f} |",
+        "",
+        "## Respuestas que fallaron",
+        "",
+    ]
+    bad = [r for r in rows if (r["en_pdf"] and not r["correcta"]) or (not r["en_pdf"] and not r["rechazo"]) or r["citas_invalidas"]]
+    for r in bad:
+        short = " ".join(r["respuesta"].split())[:200]
+        lines.append(f"- `{r['id']}` {r['componente']}: {r['pregunta']} — esperado: {r['esperada'] or 'no encontrado'} — respondió: {short}")
+    if not bad:
+        lines.append("Ninguna.")
+    return "\n".join(lines) + "\n"
