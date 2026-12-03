@@ -109,7 +109,9 @@ def cmd_eval_answers(args) -> int:
     present = {p.name for p in PDF_DIR.glob("*.pdf")}
     questions = [q for q in load_questions(EVAL_FILE) if q["archivo"] in present][: args.limite]
     kwargs = {"mode": "hibrida", "filter_component": True, "reranker": Reranker()}
-    rows = run_answers(questions, Index(INDEX_DIR), generate, kwargs)
+    pause = args.pausa if args.pausa is not None else (6.0 if os.getenv("LLM_PROVIDER") == "gemini" else 0.0)
+    print(f"Respondiendo {len(questions)} preguntas con {provider[1]} (pausa de {pause:g} s entre llamadas)...", flush=True)
+    rows = run_answers(questions, Index(INDEX_DIR), generate, kwargs, pause=pause)
     md = answers_report(rows, os.getenv("LLM_PROVIDER", "none"), provider[1])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(md, encoding="utf-8")
@@ -228,6 +230,7 @@ def main(argv=None) -> int:
     er = sub.add_parser("eval-respuestas", help="evalúa las respuestas del modelo (necesita Ollama o Gemini)")
     er.add_argument("--out", type=Path, default=ROOT / "docs" / "resultados" / "respuestas.md")
     er.add_argument("--limite", type=int, default=None, help="solo las primeras N preguntas (útil con límites de cuota)")
+    er.add_argument("--pausa", type=float, default=None, help="segundos entre llamadas (por defecto 6 con Gemini, 0 con Ollama)")
     er.set_defaults(fn=cmd_eval_answers)
     ca = sub.add_parser("calc", help="calculadora: ohm, divisor de voltaje o resistencia para LED")
     ca.add_argument("tipo", choices=["ohm", "divisor", "led"])

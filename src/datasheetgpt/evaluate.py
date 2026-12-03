@@ -159,15 +159,20 @@ def contains_expected(text: str, expected: str) -> bool:
     return all(w in t for w in words)
 
 
-def run_answers(questions: list[dict], idx, generate, search_kwargs: dict, top_k: int = 5) -> list[dict]:
-    """Responde cada pregunta con el modelo y guarda lo necesario para el reporte."""
+def run_answers(questions: list[dict], idx, generate, search_kwargs: dict, top_k: int = 5, pause: float = 0.0) -> list[dict]:
+    """Responde cada pregunta con el modelo y guarda lo necesario para el reporte.
+
+    pause: segundos de espera entre llamadas, para respetar los límites de un nivel gratuito.
+    """
     import time
 
     from .answer import check_citations, is_refusal
     from .search import search
 
     rows = []
-    for q in questions:
+    for n, q in enumerate(questions):
+        if n and pause:
+            time.sleep(pause)
         hits = search(q["pregunta"], idx, top_k=top_k, **search_kwargs)
         start = time.perf_counter()
         text = generate(q["pregunta"], hits)
