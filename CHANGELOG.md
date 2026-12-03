@@ -5,6 +5,15 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Sin publicar]
 
+## [1.0.0]
+
+Semana 8: versión para el portafolio, sin demo pública.
+
+### Añadido
+- Demo grabada en local con Gemini: GIF en el README (`docs/images/demo.gif`) y video (`docs/demo.webm`).
+- README final: secciones «Qué aprendí» y «Limitaciones», métricas finales de búsqueda y respuestas.
+- La web muestra negritas, código y viñetas del modelo en lugar de los asteriscos.
+
 ## [0.9.0]
 
 Semana 5 terminada con Gemini real, agente con herramientas y pruebas con modelo en la web.

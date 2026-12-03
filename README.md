@@ -8,10 +8,14 @@ sin recorrer PDFs de 600 páginas. Corre gratis en CPU, sin PyTorch y sin base d
 [![pruebas](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Embeddings](https://img.shields.io/badge/embeddings-locales%20(ONNX)-30D158)](#cómo-funciona)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.9.0-FF9F0A)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-1.0.0-FF9F0A)](CHANGELOG.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
 [Instalar](#instalación) · [Demo](#demo) · [Interfaz web](#interfaz-web) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
+
+<img src="docs/images/demo.gif" width="100%" alt="Demo: pregunta con cita que abre la página del PDF, registro del BME280 decodificado y agente que decodifica el registro del INA219" />
+
+<sub>Demo grabada en local con Gemini (nivel gratuito). Video completo: <a href="docs/demo.webm">docs/demo.webm</a>.</sub>
 
 </div>
 
@@ -36,6 +40,8 @@ descarga → extrae por página → indexa → busca → responde con cita
 - [Estructura del proyecto](#estructura-del-proyecto)
 - [Resultados](#resultados)
 - [Pruebas](#pruebas)
+- [Qué aprendí](#qué-aprendí)
+- [Limitaciones](#limitaciones)
 - [Solución de problemas](#solución-de-problemas)
 - [Roadmap](#roadmap)
 - [English](#english)
@@ -82,6 +88,7 @@ Las imágenes muestran la salida real de cada comando, presentada con el estilo 
 | Tiempo de indexado en CPU (laptop) | 7.6 min completo (14 min la primera vez, con la descarga del modelo) |
 | Reindexar sin cambios / agregando un PDF | 1 s / 17 s (INA219, 129 fragmentos) |
 | Pruebas automáticas | 85, sin red |
+| Búsqueda (reranker + filtro) | recall@1 54 %, recall@5 73 %, MRR@10 0.62 |
 | Respuestas correctas con Gemini | 85 % (44/52) con cita válida, 0 citas inventadas, 8/8 rechazos correctos |
 | Preguntas de evaluación | 60 (52 con respuesta + 8 sin respuesta) |
 | Costo | $0 con `LLM_PROVIDER=none` u `ollama` |
@@ -388,6 +395,30 @@ Tres preguntas revisadas a mano: el fragmento correcto salió en el top 5 en las
 
 ---
 
+## Qué aprendí
+
+- **Medir antes de cambiar.** Sin las 60 preguntas de evaluación habría dejado la búsqueda híbrida «porque suena mejor»; la medición mostró que solo embeddings rendía más (semana 2) y que ninguna variante de troceo ayudaba (semana 3). El reranker fue el cambio que más movió los números: recall@1 de 35 % a 54 %.
+- **La métrica también tiene bugs.** La primera calificación de respuestas daba 60 % de «correctas y citadas»; el modelo no fallaba, el verificador no entendía citas agrupadas como `[a.pdf p. 2, p. 10]`. Guardar las respuestas crudas permitió corregirlo y recalificar sin gastar cuota.
+- **Un fallo de búsqueda se ve como «No lo encontré».** Los 6 rechazos en preguntas que sí tenían respuesta fueron porque la página correcta no llegó al top 5. Con el prompt acotado el modelo prefiere decir que no sabe antes que inventar: 0 citas inventadas.
+- **Lo determinista, fuera del modelo.** Decodificar un registro o calcular una resistencia no debe depender de un LLM; el agente solo elige la herramienta y las tablas citan su página.
+- **Diseñar para la cuota gratuita.** Caché, pausas, reintentos, evaluación reanudable y un modo sin modelo hicieron que el proyecto funcione con $0 y que un 429 o un 503 no tire una corrida de una hora.
+- **Indexar es lo caro, así que solo una vez.** El indexado incremental bajó una reindexación de 7.6 min a 1 s cuando nada cambió.
+
+---
+
+## Limitaciones
+
+- **ATmega328P es el punto débil**: recall@5 de 14 % y 3 de los 6 «No lo encontré». Sus datos están en una portada compartida con ATmega48/88/168 y en 650 páginas de tablas.
+- **Faltan 3 datasheets** (STM32F103, MPU-6050 y DS18B20): sus sitios bloquean descargas automáticas y hay que bajarlos a mano ([#13](https://github.com/HugoDavidRS/datasheetgpt/issues/13)).
+- **Sin OCR**: un PDF escaneado no aporta texto. Hoy ninguno lo es; el plan está en [#11](https://github.com/HugoDavidRS/datasheetgpt/issues/11).
+- **Cuota gratuita de Gemini**: algunos modelos responden 503 cuando están saturados y otros se agotan a unas 20 llamadas al día; la evaluación completa se hizo con `gemini-3.1-flash-lite`.
+- **«Correcta» es una heurística** (números o palabras clave de la respuesta esperada); una respuesta bien explicada sin el número exacto cuenta como fallo, y al revés.
+- **Ollama no se probó** con un modelo real.
+- **Las tablas se leen como texto**: una tabla partida entre páginas o con celdas combinadas puede perder su estructura ([#15](https://github.com/HugoDavidRS/datasheetgpt/issues/15)).
+- **Solo local**: no hay demo pública; la interfaz escucha en 127.0.0.1.
+
+---
+
 ## Pruebas
 
 ```bash
@@ -427,7 +458,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | 5 | Calidad de respuesta con Gemini: 85 % correctas y citadas, 0 citas inventadas; agente con herramientas | ✅ |
 | 6 | Interfaz web con streaming, visor de la página citada y herramientas sin modelo | ✅ |
 | 7 | Robustez de la web e indexado incremental ✅; OCR ([plan](https://github.com/HugoDavidRS/datasheetgpt/issues/11)) y 3 PDFs manuales ⬜ | 🟡 |
-| 8 | Docker, demo publicada y artículo | ⬜ |
+| 8 | Demo en video, README final y v1.0.0 (sin demo pública) | ✅ |
 
 Cada semana tiene su [issue](https://github.com/HugoDavidRS/datasheetgpt/issues). Historial de versiones en [CHANGELOG.md](CHANGELOG.md).
 

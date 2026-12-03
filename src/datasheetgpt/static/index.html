@@ -254,8 +254,16 @@ async function ask(question) {
         else if (e.type === "notice") p.out.insertBefore(el("div", "card notice", e.text), hits);
         else if (e.type === "done") {
           // Las citas de la respuesta también abren su página en el visor.
-          const parts = answer.textContent.split(/(\[[^\[\]]+?\.pdf p\. \d+\])/i);
-          answer.replaceChildren(...parts.map((s) => { const m = s.match(/^\[(.+) p\. (\d+)\]$/i); return m ? pdfLink({ cita: s, file: m[1], page: Number(m[2]) }) : s; }));
+          // Markdown mínimo de los modelos: **negritas**, `código` y viñetas "* ".
+          const md = answer.textContent.replace(/^\s*[*-]\s+/gm, "• ");
+          const parts = md.split(/(\[[^\[\]]+?\.pdf p\. \d+\]|\*\*[^*]+\*\*|`[^`]+`)/i);
+          answer.replaceChildren(...parts.map((s) => {
+            const m = s.match(/^\[(.+) p\. (\d+)\]$/i);
+            if (m) return pdfLink({ cita: s, file: m[1], page: Number(m[2]) });
+            if (/^\*\*.+\*\*$/.test(s)) return el("strong", null, s.slice(2, -2));
+            if (/^`.+`$/.test(s)) return el("code", null, s.slice(1, -1));
+            return s;
+          }));
           if (e.valid_citations.length) answer.after(el("div", "good", "Citas verificadas: " + e.valid_citations.join(", ")));
           if (e.invalid_citations.length) answer.after(el("div", "bad", "Citas que no corresponden a ningún fragmento: " + e.invalid_citations.join(", ")));
         }
