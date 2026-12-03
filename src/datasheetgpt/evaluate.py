@@ -96,7 +96,7 @@ def report(questions: list[dict], result: dict, today: datetime.date | None = No
     comps = sorted({q["componente"] for q in answerable})
     pct = lambda x: f"{x * 100:.0f} %"
     lines = [
-        "# Resultados de la semana 2: evaluación de la búsqueda",
+        "# Evaluación de la búsqueda",
         "",
         f"Fecha: {today.isoformat()} · {len(questions)} preguntas ({len(answerable)} con respuesta en los PDFs, "
         f"{len(questions) - len(answerable)} sin respuesta) · sin LLM.",
