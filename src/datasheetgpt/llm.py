@@ -29,3 +29,16 @@ def complete(client: OpenAI, model: str, system: str, user: str) -> str:
         messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
     )
     return resp.choices[0].message.content or ""
+
+
+def stream(client: OpenAI, model: str, system: str, user: str):
+    """Como complete(), pero entrega el texto en trozos conforme llega."""
+    resp = client.chat.completions.create(
+        model=model,
+        temperature=0,
+        stream=True,
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+    )
+    for chunk in resp:
+        if chunk.choices and chunk.choices[0].delta.content:
+            yield chunk.choices[0].delta.content

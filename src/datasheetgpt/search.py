@@ -49,18 +49,20 @@ class Reranker:
 
 
 def search(query: str, idx: Index, top_k: int = 5, pool: int = 50, mode: str = "hibrida",
-           filter_component: bool = False, reranker=None, rerank_pool: int = 20) -> list[dict]:
+           filter_component: bool = False, reranker=None, rerank_pool: int = 20,
+           components: set[str] | None = None) -> list[dict]:
     """mode: "hibrida" (BM25 + coseno con RRF), "bm25" o "densa" (solo coseno).
 
     filter_component: si la pregunta nombra componentes, solo busca en sus fragmentos.
+    components: busca solo en estos componentes (tiene prioridad sobre filter_component).
     reranker: si se da, reordena los mejores rerank_pool candidatos con él.
     """
     if mode not in MODES:
         raise ValueError(f"mode debe ser uno de {MODES}")
     allowed = None
-    if filter_component:
+    if components or filter_component:
         comps = [c["component"] for c in idx.chunks]
-        named = mentioned_components(query, comps)
+        named = components or mentioned_components(query, comps)
         if named:
             allowed = np.array([c in named for c in comps])
 

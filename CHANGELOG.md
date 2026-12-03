@@ -5,11 +5,20 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Sin publicar]
 
-Semana 5 (en curso): herramientas para evaluar respuestas. Las métricas se publicarán con un modelo real.
+## [0.6.0]
+
+Semana 6: interfaz web y herramientas sin modelo. Incluye las herramientas de la semana 5, que sigue abierta hasta medir respuestas con un modelo real.
 
 ### Añadido
-- Verificación de citas: `ask` solo lista como fuentes las citas que corresponden a fragmentos recuperados y avisa si el modelo inventa una.
-- `eval-respuestas`: mide respuestas correctas (heurística), rechazos correctos en preguntas sin respuesta y citas inventadas. Necesita `LLM_PROVIDER=ollama` o `gemini`; `--limite N` para cuotas pequeñas.
+- `datasheetgpt web`: interfaz local con FastAPI en `http://127.0.0.1:8000`. Los fragmentos llegan primero y la respuesta del modelo se transmite en NDJSON conforme se genera; al final marca las citas verificadas y las inventadas. Sin modelo (o sin clave) muestra los fragmentos y un aviso.
+- Visor de la página citada: cada cita abre al lado su página renderizada con PyMuPDF (`/pdf/{archivo}/{página}.png`), con página anterior y siguiente. Solo se sirven los PDFs de `sources.json`.
+- `comparar`: la misma pregunta en el datasheet de cada componente (2 a 5), con su cita.
+- `registro`: decodifica BME280 `0xF2`, `0xF4`, `0xF5` e INA219 `0x00` campo por campo desde `data/registros.json`, con la página de cada tabla.
+- `calc ohm | divisor | led`, con sufijos de esquemático (`4.7k`, `20m`) y el valor E12 igual o mayor para el LED.
+- `search(components=...)` para limitar la búsqueda a componentes dados.
+- Extra opcional `.[web]` (FastAPI y uvicorn). 54 pruebas, todas sin red.
+- Verificación (semana 5) de citas: `ask` solo lista como fuentes las citas que corresponden a fragmentos recuperados y avisa si el modelo inventa una.
+- `eval-respuestas` (semana 5): mide respuestas correctas (heurística), rechazos correctos en preguntas sin respuesta y citas inventadas. Necesita `LLM_PROVIDER=ollama` o `gemini`; `--limite N` para cuotas pequeñas.
 
 ## [0.4.0]
 

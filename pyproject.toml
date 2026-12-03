@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "datasheetgpt"
-version = "0.4.0"
+version = "0.6.0"
 description = "RAG con citas sobre hojas de datos de componentes electrónicos"
 readme = "README.md"
 license = "MIT"
@@ -19,13 +19,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+web = ["fastapi", "uvicorn"]
+dev = ["pytest", "httpx", "fastapi", "uvicorn"]
 
 [project.scripts]
 datasheetgpt = "datasheetgpt.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+datasheetgpt = ["static/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
