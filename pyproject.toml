@@ -19,13 +19,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+web = ["fastapi", "uvicorn"]
+dev = ["pytest", "httpx", "fastapi", "uvicorn"]
 
 [project.scripts]
 datasheetgpt = "datasheetgpt.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+datasheetgpt = ["static/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

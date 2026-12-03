@@ -114,6 +114,17 @@ def cmd_eval_answers(args) -> int:
     return 0
 
 
+def cmd_web(args) -> int:
+    try:
+        from .web import serve
+    except ImportError:
+        print('Falta FastAPI: pip install -e ".[web]"')
+        return 1
+    print(f"Abre http://127.0.0.1:{args.port} en tu navegador (Ctrl+C para salir)")
+    serve(port=args.port)
+    return 0
+
+
 def main(argv=None) -> int:
     load_dotenv(ROOT / ".env")
     if hasattr(sys.stdout, "reconfigure"):
@@ -138,6 +149,9 @@ def main(argv=None) -> int:
     er.add_argument("--out", type=Path, default=ROOT / "docs" / "resultados" / "respuestas.md")
     er.add_argument("--limite", type=int, default=None, help="solo las primeras N preguntas (útil con límites de cuota)")
     er.set_defaults(fn=cmd_eval_answers)
+    web = sub.add_parser("web", help="interfaz web local en http://127.0.0.1:8000")
+    web.add_argument("--port", type=int, default=8000)
+    web.set_defaults(fn=cmd_web)
     args = p.parse_args(argv)
     return args.fn(args)
 

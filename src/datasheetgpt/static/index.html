@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DatasheetGPT</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5b6470; --line: #e2e5ea;
+    --accent: #0b6bcb; --accent-soft: #e6f0fb; --warn: #9a5b00; --warn-soft: #fff4e0; --bad: #b42318;
+    --chip: #eef1f5; --mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --panel: #171b21; --text: #e6e9ee; --muted: #9aa4b2; --line: #2a3038;
+      --accent: #5aa9ff; --accent-soft: #13263b; --warn: #f0b45a; --warn-soft: #2b2112; --bad: #ff8a80; --chip: #222831;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
+  header h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+  header p { margin: 4px 0 24px; color: var(--muted); }
+  form { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .row { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; min-width: 0; padding: 12px 14px; font: inherit; color: inherit; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; }
+  input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { padding: 12px 18px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0;
+    border-radius: 8px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: progress; }
+  .opts { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; color: var(--muted); font-size: 14px; }
+  .opts label { display: inline-flex; align-items: center; gap: 6px; }
+  .examples { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .examples a { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--chip); color: var(--text);
+    text-decoration: none; }
+  #status { margin: 20px 0 8px; color: var(--muted); min-height: 1.5em; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 12px; }
+  .answer { border-color: var(--accent); background: var(--accent-soft); white-space: pre-wrap; }
+  .notice { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); font-size: 14px; }
+  .bad { color: var(--bad); font-size: 14px; margin-top: 8px; }
+  .hit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .n { font-weight: 700; color: var(--muted); }
+  .cite { font-family: var(--mono); font-size: 14px; color: var(--accent); }
+  .comp { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--chip); }
+  .score { margin-left: auto; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .text { margin: 0; color: var(--text); font-size: 14px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  footer { margin-top: 32px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>DatasheetGPT</h1>
+    <p>Pregunta a las hojas de datos y abre cada cita en su página del PDF.</p>
+  </header>
+
+  <form id="f">
+    <div class="row">
+      <input id="q" type="text" aria-label="Pregunta" placeholder="What is the I2C address of the BME280 when SDO is connected to GND?" autocomplete="off" required minlength="3">
+      <button id="go" type="submit">Preguntar</button>
+    </div>
+    <div class="opts">
+      <label><input id="rerank" type="checkbox" checked> Reranker (más preciso, ~2 s)</label>
+      <label>Fragmentos <select id="k"><option>3</option><option selected>5</option><option>8</option></select></label>
+    </div>
+    <div class="examples" aria-label="Ejemplos">
+      <a href="?q=How+many+GPIO+pins+does+the+RP2040+have%3F">GPIO del RP2040</a>
+      <a href="?q=What+is+the+operating+voltage+range+of+the+INA219%3F">Voltaje del INA219</a>
+      <a href="?q=What+is+the+cold+start+time-to-first-fix+of+the+NEO-6M%3F">Cold start del NEO-6M</a>
+    </div>
+  </form>
+
+  <div id="status" role="status" aria-live="polite"></div>
+  <section id="out"></section>
+
+  <footer>Los PDFs son de sus fabricantes y solo se leen desde tu computadora. Código: <a href="https://github.com/HugoDavidRS/datasheetgpt">github.com/HugoDavidRS/datasheetgpt</a></footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const pdfLink = (file, page, label) => { const a = el("a", "cite", label); a.href = `/pdf/${encodeURIComponent(file)}#page=${page}`; a.target = "_blank"; a.rel = "noopener"; return a; };
+
+async function ask(question) {
+  $("go").disabled = true; $("out").replaceChildren(); $("status").textContent = "Buscando…";
+  const t0 = performance.now();
+  try {
+    const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, k: Number($("k").value), rerank: $("rerank").checked }) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json();
+    render(data);
+    $("status").textContent = `${data.hits.length} fragmentos en ${((performance.now() - t0) / 1000).toFixed(1)} s`;
+  } catch (e) {
+    $("status").textContent = `Error: ${e.message}`;
+  } finally { $("go").disabled = false; }
+}
+
+function render(data) {
+  const out = $("out");
+  if (data.answer) {
+    const card = el("div", "card answer", data.answer);
+    out.append(card);
+    if (data.invalid_citations.length) out.append(el("div", "bad", "Citas que no corresponden a ningún fragmento: " + data.invalid_citations.join(", ")));
+  }
+  if (data.notice) out.append(el("div", "card notice", data.notice));
+  data.hits.forEach((h, i) => {
+    const card = el("article", "card");
+    const head = el("div", "hit-head");
+    head.append(el("span", "n", `${i + 1}.`), pdfLink(h.file, h.page, h.cita), el("span", "comp", h.component), el("span", "score", `score ${h.score}`));
+    const short = h.text.length > 320 ? h.text.slice(0, 320) + "…" : h.text;
+    card.append(head, el("p", "text", short));
+    if (h.text.length > 320) { const d = el("details"); d.append(el("summary", null, "Ver fragmento completo"), el("p", "text", h.text)); card.append(d); }
+    out.append(card);
+  });
+}
+
+$("f").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = $("q").value.trim();
+  history.replaceState(null, "", `?q=${encodeURIComponent(q)}`);
+  ask(q);
+});
+const initial = new URLSearchParams(location.search).get("q");
+if (initial) { $("q").value = initial; ask(initial); }
+</script>
+</body>
+</html>
