@@ -1,16 +1,25 @@
 """Interfaz web local: FastAPI con una página para preguntar, usar las herramientas y abrir cada cita en su página del PDF."""
 import json
+import os
+import time
+from collections import OrderedDict, defaultdict, deque
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import INDEX_DIR, PDF_DIR, SOURCES
+from . import INDEX_DIR, LATENCY_LOG, PDF_DIR, SOURCES
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="DatasheetGPT", docs_url="/api/docs", redoc_url=None)
+
+LIMIT_PER_MINUTE = int(os.getenv("WEB_LIMITE_POR_MINUTO", "20"))
+ANSWER_CACHE_SIZE = 128
+_calls: dict[str, deque] = defaultdict(deque)
+_answers: OrderedDict = OrderedDict()
 
 
 class Question(BaseModel):
@@ -70,19 +79,57 @@ def home() -> str:
     return (STATIC / "index.html").read_text(encoding="utf-8")
 
 
-@app.post("/api/ask")
+def rate_limit(request: Request) -> None:
+    """Como mucho LIMIT_PER_MINUTE consultas costosas por minuto y por IP (ventana deslizante en memoria)."""
+    # shortcut: en memoria y por proceso; con varios workers o detrás de un proxy hace falta Redis o el proxy.
+    now = time.monotonic()
+    calls = _calls[request.client.host if request.client else "?"]
+    while calls and now - calls[0] > 60:
+        calls.popleft()
+    if len(calls) >= LIMIT_PER_MINUTE:
+        wait = int(60 - (now - calls[0])) + 1
+        raise HTTPException(status_code=429, detail=f"Demasiadas consultas: espera {wait} s", headers={"Retry-After": str(wait)})
+    calls.append(now)
+
+
+def normalize(question: str) -> str:
+    return " ".join(question.split())
+
+
+@lru_cache(maxsize=256)
+def cached_search(question: str, k: int, rerank: bool) -> tuple[dict, ...]:
+    from .search import search
+
+    return tuple(search(question, get_index(), top_k=k, filter_component=True,
+                        reranker=get_reranker() if rerank else None))
+
+
+def log_latency(row: dict) -> None:
+    LATENCY_LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LATENCY_LOG.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+@app.post("/api/ask", dependencies=[Depends(rate_limit)])
 def ask(q: Question) -> StreamingResponse:
     """Respuesta en NDJSON: primero los fragmentos ("hits"), luego el texto del modelo en trozos ("token")
     y al final las citas verificadas ("done"). Sin modelo, un aviso ("notice") en lugar del texto."""
     from . import llm
-    from .answer import SYSTEM, build_prompt, check_citations
-    from .search import search
+    from .answer import INJECTION_NOTICE, SYSTEM, build_prompt, check_citations, looks_like_injection
 
-    hits = search(q.question, get_index(), top_k=q.k, filter_component=True,
-                  reranker=get_reranker() if q.rerank else None)
+    t0 = time.perf_counter()
+    question = normalize(q.question)
+    before = cached_search.cache_info().hits
+    hits = list(cached_search(question, q.k, q.rerank))
+    stats = {"ruta": "/api/ask", "cache_busqueda": cached_search.cache_info().hits > before,
+             "busqueda_ms": round((time.perf_counter() - t0) * 1000), "cache_respuesta": False, "resultado": "fragmentos"}
 
-    def events():
+    def answer_events():
         yield ndjson({"type": "hits", "hits": [hit_json(h) for h in hits]})
+        if looks_like_injection(question):
+            stats["resultado"] = "inyeccion"
+            yield ndjson({"type": "notice", "text": INJECTION_NOTICE})
+            return
         try:
             provider = llm.get_client()
         except SystemExit as e:  # p. ej. LLM_PROVIDER=gemini sin clave: se muestran solo los fragmentos
@@ -91,21 +138,42 @@ def ask(q: Question) -> StreamingResponse:
         if provider is None:
             yield ndjson({"type": "notice", "text": "LLM_PROVIDER=none: se muestran los fragmentos citados, sin redactar respuesta."})
             return
-        parts = []
-        try:
-            for text in llm.stream(*provider, SYSTEM, build_prompt(q.question, hits)):
-                parts.append(text)
-                yield ndjson({"type": "token", "text": text})
-        except Exception as e:  # el servicio del modelo puede fallar o rechazar la llamada
-            yield ndjson({"type": "notice", "text": f"No se pudo obtener respuesta del modelo: {type(e).__name__}"})
-            return
-        cites = check_citations("".join(parts), hits)
+        key = (question, q.k, q.rerank, provider[1])
+        t1 = time.perf_counter()
+        if key in _answers:  # ahorra cuota del modelo con preguntas repetidas
+            _answers.move_to_end(key)
+            text = _answers[key]
+            stats["cache_respuesta"] = True
+            yield ndjson({"type": "token", "text": text})
+        else:
+            parts = []
+            try:
+                for piece in llm.stream(*provider, SYSTEM, build_prompt(question, hits)):
+                    parts.append(piece)
+                    yield ndjson({"type": "token", "text": piece})
+            except Exception as e:  # el servicio del modelo puede fallar o rechazar la llamada
+                stats["resultado"] = "error_modelo"
+                yield ndjson({"type": "notice", "text": f"No se pudo obtener respuesta del modelo: {type(e).__name__}"})
+                return
+            text = "".join(parts)
+            _answers[key] = text
+            if len(_answers) > ANSWER_CACHE_SIZE:
+                _answers.popitem(last=False)
+        stats.update(modelo_ms=round((time.perf_counter() - t1) * 1000), resultado="respuesta")
+        cites = check_citations(text, hits)
         yield ndjson({"type": "done", "valid_citations": cites["validas"], "invalid_citations": cites["invalidas"]})
+
+    def events():
+        try:
+            yield from answer_events()
+        finally:  # también si el navegador cierra la conexión a medias
+            log_latency({"fecha": datetime.now().isoformat(timespec="seconds"), **stats,
+                         "total_ms": round((time.perf_counter() - t0) * 1000)})
 
     return StreamingResponse(events(), media_type="application/x-ndjson")
 
 
-@app.post("/api/comparar")
+@app.post("/api/comparar", dependencies=[Depends(rate_limit)])
 def compare(c: Compare) -> list[dict]:
     from .tools import compare as run
 

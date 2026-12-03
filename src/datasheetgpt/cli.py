@@ -177,6 +177,29 @@ def cmd_compare(args) -> int:
     return 0
 
 
+def latency_summary(rows: list[dict]) -> str:
+    """Mediana y p95 de total_ms por resultado y si la búsqueda vino de la caché."""
+    groups: dict[tuple, list[int]] = {}
+    for r in rows:
+        groups.setdefault((r["resultado"], "caché" if r["cache_busqueda"] else "sin caché"), []).append(r["total_ms"])
+    lines = [f"{'resultado':<14}{'búsqueda':<11}{'n':>5}{'mediana ms':>12}{'p95 ms':>9}"]
+    for (res, cache), ms in sorted(groups.items()):
+        ms.sort()
+        lines.append(f"{res:<14}{cache:<11}{len(ms):>5}{ms[len(ms) // 2]:>12}{ms[min(len(ms) - 1, int(len(ms) * 0.95))]:>9}")
+    return "\n".join(lines)
+
+
+def cmd_latency(_args) -> int:
+    from . import LATENCY_LOG
+
+    if not LATENCY_LOG.exists():
+        print(f"Aún no hay registro en {LATENCY_LOG}: usa la interfaz web primero")
+        return 1
+    rows = [json.loads(l) for l in LATENCY_LOG.read_text(encoding="utf-8").splitlines() if l.strip()]
+    print(latency_summary(rows))
+    return 0
+
+
 def main(argv=None) -> int:
     load_dotenv(ROOT / ".env")
     if hasattr(sys.stdout, "reconfigure"):
@@ -215,6 +238,7 @@ def main(argv=None) -> int:
     co.add_argument("componentes", nargs="+")
     co.add_argument("--sin-rerank", action="store_true")
     co.set_defaults(fn=cmd_compare)
+    sub.add_parser("latencia", help="resumen de tiempos de la interfaz web (data/logs/latencia.jsonl)").set_defaults(fn=cmd_latency)
     web = sub.add_parser("web", help="interfaz web local en http://127.0.0.1:8000")
     web.add_argument("--port", type=int, default=8000)
     web.set_defaults(fn=cmd_web)

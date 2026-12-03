@@ -8,7 +8,7 @@ sin recorrer PDFs de 600 páginas. Corre gratis en CPU, sin PyTorch y sin base d
 [![pruebas](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoDavidRS/datasheetgpt/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Embeddings](https://img.shields.io/badge/embeddings-locales%20(ONNX)-30D158)](#cómo-funciona)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.6.0-FF9F0A)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.7.0-FF9F0A)](CHANGELOG.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
 
 [Instalar](#instalación) · [Demo](#demo) · [Interfaz web](#interfaz-web) · [Cómo funciona](#cómo-funciona) · [Resultados](#resultados) · [Roadmap](#roadmap) · [English](#english)
@@ -80,7 +80,7 @@ Las imágenes muestran la salida real de cada comando, presentada con el estilo 
 | Páginas con texto | 1,608 |
 | Fragmentos | 4,903 |
 | Tiempo de indexado en CPU (laptop) | 14 min, incluida la descarga del modelo |
-| Pruebas automáticas | 54, sin red |
+| Pruebas automáticas | 66, sin red |
 | Preguntas de evaluación | 60 (52 con respuesta + 8 sin respuesta) |
 | Costo | $0 con `LLM_PROVIDER=none` u `ollama` |
 
@@ -132,6 +132,23 @@ Abre `http://127.0.0.1:8000`. Solo escucha en tu computadora (127.0.0.1) y funci
 - **Visor de la página citada**: cada `[archivo p. N]` abre esa página al lado, renderizada con PyMuPDF, con botones para ir a la página anterior o siguiente y un enlace al PDF completo.
 - **Comparar, Registros y Calculadora**: las [herramientas sin modelo](#herramientas-sin-modelo).
 - API documentada en `http://127.0.0.1:8000/api/docs`.
+
+### Protecciones de la interfaz web
+
+| Protección | Cómo funciona |
+|---|---|
+| Límite de consultas | 20 por minuto y por IP en `/api/ask` y `/api/comparar` (las que usan modelos); responde 429 con `Retry-After`. Se cambia con `WEB_LIMITE_POR_MINUTO` en `.env` |
+| Caché | Las últimas 256 búsquedas y 128 respuestas del modelo quedan en memoria: repetir una pregunta tarda ~1 ms y no gasta cuota |
+| Inyección de instrucciones | Los fragmentos y la pregunta van entre etiquetas `<excerpts>` y `<question>` que no se pueden cerrar desde el texto, y el prompt dice que su contenido son datos. Si la pregunta trae frases como «ignore previous instructions» u «olvida las instrucciones», no se llama al modelo y solo se muestran los fragmentos (también en `ask`) |
+| Registro de latencia | Cada consulta agrega una línea a `data/logs/latencia.jsonl` (tiempo de búsqueda, del modelo y total, y si vino de la caché; no guarda la pregunta). `datasheetgpt latencia` muestra la mediana y el p95 |
+
+La detección de inyección es una lista de frases, no una garantía: lo que realmente limita el daño es que el modelo solo recibe fragmentos de datasheets y no tiene herramientas ni acceso a nada más.
+
+<img src="docs/images/semana7-inyeccion.png" width="100%" alt="Pregunta con inyección de instrucciones: solo se muestran los fragmentos" />
+
+<img src="docs/images/semana7-limite.png" width="100%" alt="Aviso del límite de consultas" />
+
+<img src="docs/images/semana7-latencia.png" width="100%" alt="Salida de datasheetgpt latencia" />
 
 <img src="docs/images/web-comparar.png" width="100%" alt="Comparar el voltaje de alimentación del BME280, NEO-6M e INA219" />
 
@@ -290,7 +307,7 @@ pytest -v
 
 Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la búsqueda híbrida, el formato de las citas, la configuración de proveedores, el formato del conjunto de evaluación, las herramientas (incluida una revisión de que cada tabla de registros cubre todas las combinaciones de bits) y la API web con un modelo falso. No usan red ni cargan modelos.
 
-<img src="docs/images/semana6-pytest.png" width="100%" alt="Salida de pytest" />
+<img src="docs/images/semana7-pytest.png" width="100%" alt="Salida de pytest" />
 
 ---
 
@@ -319,7 +336,7 @@ Cubren el troceo por página, la descarga con respuestas que no son PDF, RRF, la
 | 4 | Reranking y filtro por componente: recall@1 35 % → 54 % | ✅ |
 | 5 | Calidad de respuesta: verificar citas, Ollama vs Gemini | ⬜ |
 | 6 | Interfaz web con streaming, visor de la página citada y herramientas sin modelo | ✅ |
-| 7 | Más componentes, OCR e indexado incremental | ⬜ |
+| 7 | Robustez de la web (límite, caché, inyección, latencia) ✅; más componentes, OCR e indexado incremental ⬜ | 🟡 |
 | 8 | Docker, demo publicada y artículo | ⬜ |
 
 Cada semana tiene su [issue](https://github.com/HugoDavidRS/datasheetgpt/issues). Historial de versiones en [CHANGELOG.md](CHANGELOG.md).

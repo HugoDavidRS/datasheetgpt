@@ -5,3 +5,4 @@ __pycache__/
 .env
 data/pdfs/
 data/index/
+data/logs/
